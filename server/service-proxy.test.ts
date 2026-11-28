@@ -10,6 +10,28 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("same-origin service proxy", () => {
   it.each([
+    ["https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/bucket/image?X-Amz-Signature=test", 307],
+    ["https://hostile.example/image", 502],
+    ["http://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/image", 502],
+    ["https://user:pass@0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/image", 502],
+    ["https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com.hostile.example/image", 502],
+  ])("validates media redirect destination %s", async (location, status) => {
+    const upstream = vi.fn().mockResolvedValue(new Response(null, { status: 307, headers: { Location: location } }));
+    vi.stubGlobal("fetch", upstream);
+    const response = await proxyServiceRequest(new Request("https://core.example.com/api/v1/media/33333333-3333-4333-8333-333333333333/content", {
+      headers: { Cookie: "session=test" },
+    }), env);
+    expect(response.status).toBe(status);
+    expect(upstream).toHaveBeenCalledOnce();
+    expect(upstream.mock.calls[0]![1].redirect).toBe("manual");
+    expect(response.headers.getSetCookie()).toEqual([]);
+    if (status === 307) {
+      expect(response.headers.get("location")).toBe(location);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    } else expect(response.headers.has("location")).toBe(false);
+  });
+  it.each([
     [
       "/api/v1/channels/33333333-3333-4333-8333-333333333333/messages",
       "limit=50",

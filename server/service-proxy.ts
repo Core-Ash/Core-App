@@ -119,8 +119,27 @@ export async function proxyServiceRequest(
       cache: "no-store",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]),
     });
-    // Never follow an upstream redirect carrying ambient cookies to another host.
-    if (upstream.status >= 300 && upstream.status < 400) return failure(502);
+    // Media content redirects the browser to a short-lived R2 URL. Never follow
+    // it server-side with the browser's session cookie.
+    if (upstream.status >= 300 && upstream.status < 400) {
+      const location = upstream.headers.get("location");
+      let mediaLocation: URL | undefined;
+      try { mediaLocation = new URL(location ?? ""); } catch { /* Fail closed. */ }
+      if (
+        request.method !== "GET" || upstream.status !== 307 ||
+        !/^\/api\/v1\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/content$/i.test(url.pathname) ||
+        !mediaLocation || mediaLocation.protocol !== "https:" ||
+        !/^[0-9a-f]{32}\.r2\.cloudflarestorage\.com$/i.test(mediaLocation.hostname) ||
+        mediaLocation.username || mediaLocation.password || mediaLocation.port
+      ) return failure(502);
+      return new Response(null, { status: 307, headers: {
+        Location: mediaLocation.href,
+        "Cache-Control": "no-store",
+        "Vercel-CDN-Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+      } });
+    }
     const responseHeaders = new Headers({
       "Cache-Control": "no-store",
       "Vercel-CDN-Cache-Control": "no-store",
