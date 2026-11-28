@@ -447,6 +447,7 @@ export function ThreadPanel({
             Boolean(item.deleted_at) ||
             (item.body === null && !item.forwarded && !item.attachments?.length),
           attachments: item.attachments,
+          embeds: item.embeds,
           reactions: item.reactions,
           replyToMessageId: item.reply_to_message_id,
           replyMention: item.reply_mention,

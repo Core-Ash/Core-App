@@ -16,7 +16,7 @@ export function applyMessageEvent(queries: QueryClient, event: RealtimeEvent) {
     const data = event.data as { id?: string; deleted_at?: string };
     if (typeof data?.id !== "string" || typeof data.deleted_at !== "string") return;
     queries.setQueryData<History>(key, old => old && ({ ...old, pages: old.pages.map(page => ({ ...page, items: page.items.map(message => {
-      if (message.id === data.id) return { ...message, body: null, mentions: [], attachments: [], reactions: [], forwarded: null, deleted_at: data.deleted_at! };
+      if (message.id === data.id) return { ...message, body: null, mentions: [], attachments: [], embeds: [], reactions: [], forwarded: null, deleted_at: data.deleted_at! };
       if (message.reply_to && message.reply_to.id === data.id) return { ...message, reply_to: { ...message.reply_to, body: null, deleted: true } };
       return message;
     }) })) }));

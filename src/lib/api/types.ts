@@ -140,6 +140,22 @@ export interface ThreadDetail extends ThreadSummary {
   can_delete: boolean;
   can_send: boolean;
 }
+export interface EmbedMedia { url: string; width?: number; height?: number }
+/** Server-generated, validated link preview. Text fields are plain text (React escapes them). */
+export interface MessageEmbed {
+  type: "link" | "article" | "github" | "video" | "image" | "audio";
+  url: string;
+  title?: string;
+  description?: string;
+  provider?: { name: string; url?: string };
+  author?: { name: string; url?: string };
+  color?: string;
+  thumbnail?: EmbedMedia;
+  image?: EmbedMedia;
+  video?: { url: string; content_type?: string };
+  audio?: { url: string; content_type?: string };
+  youtube?: { id: string; start: number; embeddable: boolean };
+}
 export interface Message {
   mentions?: Mention[];
   id: string;
@@ -151,6 +167,8 @@ export interface Message {
   client_nonce: string;
   author: PublicProfile | null;
   attachments?: MessageAttachment[];
+  embeds?: MessageEmbed[];
+  embeds_suppressed?: boolean;
   reactions?: MessageReactionGroup[];
   reply_to_message_id?: string | null;
   reply_mention?: boolean;

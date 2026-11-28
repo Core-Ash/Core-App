@@ -15,6 +15,13 @@ function setup() {
   return { queries, messages };
 }
 describe("realtime message reconciliation", () => {
+  it("applies a link-preview update to an unedited message", () => {
+    const { queries, messages } = setup();
+    const embed = { type: "video", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Never Gonna", description: null, provider: { name: "YouTube", url: "https://www.youtube.com" }, author: { name: "Rick", url: "https://www.youtube.com/@RickAstleyYT" }, color: "#ff0000", thumbnail: { url: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", width: 480, height: 360 }, youtube: { id: "dQw4w9WgXcQ", start: 0, embeddable: true } };
+    const site = { type: "link", url: "https://www.rust-lang.org/", title: null, description: "A language", provider: null, color: "#ffffff", thumbnail: { url: "https://www.rust-lang.org/x.jpg", width: null, height: null } };
+    applyMessageEvent(queries, event("message.updated", { ...messageFixture, embeds: [embed, site], embeds_suppressed: false }));
+    expect(messages()[0]!.embeds?.map(e => e.url)).toEqual([embed.url, site.url]);
+  });
   it("merges a websocket echo before or after HTTP confirmation without duplicates", () => {
     const { queries, messages } = setup();
     applyMessageEvent(queries, event("message.created", messageFixture));

@@ -1,6 +1,8 @@
 import { ApiError } from "@/lib/api/errors";
 import type { Mention, MentionKind } from "@/features/mentions/model";
 import type {
+  EmbedMedia,
+  MessageEmbed,
   Channel,
   ChannelCategory,
   Community,
@@ -60,14 +62,25 @@ export function parseProfile(value: unknown): Profile {
     email: string(data.email),
   };
 }
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/**
+ * Image URLs must be HTTPS. Plain HTTP is accepted only for loopback media while the app
+ * itself runs on loopback (local development delivers media through the Rust API).
+ */
+export function safeImageUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    const localHttp = url.protocol === "http:" && loopbackHosts.has(url.hostname) && typeof window !== "undefined" && loopbackHosts.has(window.location.hostname);
+    if ((url.protocol !== "https:" && !localHttp) || !url.hostname || url.username || url.password) return null;
+    return url.href;
+  } catch { return null; }
+}
 export function avatarUrl(value: unknown): string | null {
   if (value === null) return null;
-  const text = string(value);
-  try {
-    const url = new URL(text);
-    if (url.protocol !== "https:" || !url.hostname || url.username || url.password) throw new Error();
-    return url.href;
-  } catch { throw new ApiError("invalid_response"); }
+  const url = safeImageUrl(string(value));
+  if (url === null) throw new ApiError("invalid_response");
+  return url;
 }
 export function parsePublicProfile(value: unknown): PublicProfile {
   const data = record(value);
@@ -246,6 +259,56 @@ export function parseThreadDetail(value: unknown): ThreadDetail {
     can_send: data.can_send === undefined ? true : Boolean(data.can_send),
   };
 }
+const embedTypes = new Set(["link", "article", "github", "video", "image", "audio"]);
+const optionalText = (value: unknown, limit: number) => typeof value === "string" && value.trim() ? value.slice(0, limit) : undefined;
+const linkUrl = (value: unknown) => {
+  if (typeof value !== "string") return undefined;
+  try { const url = new URL(value); return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url.href : undefined; } catch { return undefined; }
+};
+const dimension = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 10_000 ? value : undefined;
+function embedMedia(value: unknown): EmbedMedia | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const data = value as Record<string, unknown>;
+  const url = safeImageUrl(data.url);
+  return url ? { url, width: dimension(data.width), height: dimension(data.height) } : undefined;
+}
+function embedStream(value: unknown): { url: string; content_type?: string } | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const data = value as Record<string, unknown>;
+  const url = safeImageUrl(data.url);
+  return url ? { url, content_type: optionalText(data.content_type, 100) } : undefined;
+}
+function named(value: unknown): { name: string; url?: string } | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const data = value as Record<string, unknown>;
+  const name = optionalText(data.name, 256);
+  return name ? { name, url: linkUrl(data.url) } : undefined;
+}
+/** Validates one embed; returns null (dropped) rather than failing the whole message. */
+export function parseEmbed(value: unknown): MessageEmbed | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as Record<string, unknown>;
+  const url = linkUrl(data.url);
+  if (!url || typeof data.type !== "string" || !embedTypes.has(data.type)) return null;
+  const youtube = data.youtube && typeof data.youtube === "object" ? data.youtube as Record<string, unknown> : null;
+  const youtubeId = youtube && typeof youtube.id === "string" && /^[A-Za-z0-9_-]{11}$/.test(youtube.id) ? youtube.id : null;
+  const embed: MessageEmbed = {
+    type: data.type as MessageEmbed["type"], url,
+    title: optionalText(data.title, 256), description: optionalText(data.description, 350),
+    provider: named(data.provider), author: named(data.author),
+    color: typeof data.color === "string" && /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : undefined,
+    thumbnail: embedMedia(data.thumbnail), image: embedMedia(data.image), video: embedStream(data.video), audio: embedStream(data.audio),
+    youtube: youtubeId ? { id: youtubeId, start: dimension(youtube!.start) ?? 0, embeddable: youtube!.embeddable !== false } : undefined,
+  };
+  if (embed.type === "image" && !embed.image) return null;
+  if (embed.type === "audio" && !embed.audio) return null;
+  if (embed.type === "video" && !embed.video && !embed.youtube) return null;
+  if (["link", "article", "github"].includes(embed.type) && !embed.title && !embed.description) return null;
+  return embed;
+}
+export function parseEmbeds(value: unknown): MessageEmbed[] {
+  return Array.isArray(value) ? value.slice(0, 5).map(parseEmbed).filter((embed): embed is MessageEmbed => embed !== null) : [];
+}
 export function parseMessage(value: unknown): Message {
   const data = record(value);
   const author = data.author === null ? null : parsePublicProfile(data.author);
@@ -262,6 +325,8 @@ export function parseMessage(value: unknown): Message {
     author,
     ...(data.mentions === undefined ? {} : { mentions: parseMentions(data.mentions, body ?? "") }),
     ...(Array.isArray(data.attachments) ? { attachments: data.attachments.map(parseMessageAttachment) } : {}),
+    ...(Array.isArray(data.embeds) ? { embeds: data.embeds_suppressed === true ? [] : parseEmbeds(data.embeds) } : {}),
+    ...(typeof data.embeds_suppressed === "boolean" ? { embeds_suppressed: data.embeds_suppressed } : {}),
     ...(Array.isArray(data.reactions) ? { reactions: data.reactions.map(parseMessageReactionGroup) } : {}),
     ...(data.reply_to_message_id === undefined ? {} : { reply_to_message_id: data.reply_to_message_id === null ? null : uuid(data.reply_to_message_id) }),
     ...(typeof data.reply_mention === "boolean" ? { reply_mention: data.reply_mention } : {}),

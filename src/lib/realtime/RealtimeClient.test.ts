@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RealtimeClient } from "./RealtimeClient";
+import { apiConfiguration } from "@/lib/env";
+
+vi.mock("@/lib/env", () => ({ apiConfiguration: { url: null as string | null, error: null, configured: true } }));
 
 class Socket {
   static OPEN = 1;
@@ -27,6 +30,16 @@ function setup() {
 }
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe("session realtime transport", () => {
+  it("connects relative ticket paths to the API origin, not the page origin", async () => {
+    apiConfiguration.url = "http://localhost:3001/api/v1";
+    try {
+      const { client } = setup();
+      client.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(Socket.instances[0]!.url.href).toBe("ws://localhost:3001/api/v1/realtime");
+      client.stop();
+    } finally { apiConfiguration.url = null; }
+  });
   it("shares one socket, deduplicates events and reference counts subscriptions", async () => {
     const { client, event } = setup();
     client.start(); client.start();

@@ -1,7 +1,8 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { MentionText } from "@/features/mentions/MentionText";
 import { messageMentionsCurrentUser, plainMessageText } from "@/features/mentions/model";
-import { DeleteMessageDialog, InlineMessageEditor, type MentionContext } from "@/features/mentions/MentionMessageActions";
+import { DeleteMessageDialog, InlineMessageEditor, SuppressibleEmbeds, type MentionContext } from "@/features/mentions/MentionMessageActions";
+import { MessageEmbeds } from "@/features/community/components/MessageEmbeds";
 import { cn } from "@/lib/utils";
 import type { ChatMessageData } from "@/features/community/types";
 import { FloatingEmojiPicker, type SelectedEmoji } from "@/components/ui/emoji-picker";
@@ -193,6 +194,9 @@ export function ChatMessage({
             {!message.deleted && !message.forwarded && (
               <MessageAttachmentsView attachments={message.attachments} origin={{ authorName: message.author.name, avatar: <MemberAvatar member={message.author} />, createdAt: message.createdAt }} removal={own && mentionContext && (message.body.trim() || (message.attachments?.length ?? 0) > 1) ? { kind: mentionContext.kind, messageId: message.id } : undefined} />
             )}
+            {!message.deleted && message.embeds && message.embeds.length > 0 && (own && mentionContext
+              ? <SuppressibleEmbeds message={message} context={mentionContext} />
+              : <MessageEmbeds embeds={message.embeds} />)}
           </>
         )}
         {!message.deleted && message.reactions && message.reactions.length > 0 && mentionContext && (

@@ -1,6 +1,7 @@
 import type {
   ForwardedMessageSnapshot,
   MessageAttachment,
+  MessageEmbed,
   MessageReactionGroup,
   MessageReplyReference,
   PublicProfile,
@@ -31,6 +32,7 @@ export interface ChatMessageData {
   edited?: boolean;
   deleted?: boolean;
   attachments?: MessageAttachment[];
+  embeds?: MessageEmbed[];
   reactions?: MessageReactionGroup[];
   replyToMessageId?: string | null;
   replyMention?: boolean;

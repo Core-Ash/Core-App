@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { PRESET_BANNERS, type ServerSettingsData, type UpdateServerSettingsInput } from "./types";
+import { type ServerSettingsData, type UpdateServerSettingsInput } from "./types";
 
 const DEFAULT_EMOJIS = ["🎮", "🔥", "⚡", "🏆", "🛡️", "💬", "✨", "🚀", "👑", "🎯"];
 
@@ -20,8 +20,9 @@ export function ServerProfileSettings({
 }) {
   const currentName = draft.name ?? settings.name;
   const currentDescription = draft.description !== undefined ? (draft.description ?? "") : (settings.description ?? "");
-  const currentIcon = draft.icon_url !== undefined ? (draft.icon_url ?? "") : (settings.icon_url ?? "");
-  const currentBanner = draft.banner_url !== undefined ? (draft.banner_url ?? "") : (settings.banner_url ?? PRESET_BANNERS[2]?.gradient);
+  // Images are saved immediately through the media flow, not through the draft.
+  const currentIcon = settings.icon_url ?? "";
+  const currentBanner = settings.banner_url ?? "";
   const currentHighlights = draft.highlights ?? settings.highlights ?? [];
 
   const [activePickerIndex, setActivePickerIndex] = useState<number | null>(null);
@@ -88,7 +89,7 @@ export function ServerProfileSettings({
           <p className="text-xs text-muted-foreground">
             We recommend an image of at least 512×512 px.
           </p>
-          <AssetUpload context={{ type: "community", id: settings.id }} purpose="server_icon" label="Server icon" />
+          <AssetUpload context={{ type: "community", id: settings.id }} purpose="server_icon" label="Server icon" currentUrl={settings.icon_url ?? null} fallback={currentName.slice(0, 2).toUpperCase()} changeLabel="Upload Image" removeLabel="Remove" />
         </div>
 
         <div className="h-px bg-border my-4" />
@@ -98,31 +99,7 @@ export function ServerProfileSettings({
           <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Banner
           </label>
-          <p className="text-xs text-muted-foreground">
-            Choose a gradient background for your server banner preview.
-          </p>
-          <AssetUpload context={{ type: "community", id: settings.id }} purpose="server_banner" label="Server banner" />
-          <div className="grid grid-cols-5 gap-2.5 pt-1">
-            {PRESET_BANNERS.map((preset) => {
-              const isSelected = currentBanner === preset.gradient || currentBanner === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-label={preset.label}
-                  className={`h-12 rounded-lg transition-transform focus:outline-none focus:ring-2 focus:ring-primary ${
-                    isSelected
-                      ? "ring-2 ring-primary ring-offset-2 ring-offset-background scale-105"
-                      : "opacity-85 hover:opacity-100 hover:scale-102"
-                  }`}
-                  style={{ background: preset.gradient }}
-                  onClick={() =>
-                    onChangeDraft((prev) => ({ ...prev, banner_url: preset.gradient }))
-                  }
-                />
-              );
-            })}
-          </div>
+          <AssetUpload context={{ type: "community", id: settings.id }} purpose="server_banner" label="Server banner" currentUrl={settings.banner_url ?? null} changeLabel="Upload Banner" removeLabel="Remove" description="Shown at the top of your channel list. Recommended ratio 2:1, at least 960×480 px." />
         </div>
 
         <div className="h-px bg-border my-4" />
@@ -135,7 +112,6 @@ export function ServerProfileSettings({
           <p className="text-xs text-muted-foreground">
             Add up to 5 highlights showing the vibe and character of your server.
           </p>
-          <AssetUpload context={{ type: "community", id: settings.id }} purpose="server_banner" label="Server banner" />
           <div className="grid grid-cols-5 gap-2 pt-1">
             {[0, 1, 2, 3, 4].map((index) => {
               const emoji = currentHighlights[index];
@@ -235,9 +211,9 @@ export function ServerProfileSettings({
             <div
               className="h-28 w-full relative transition-all"
               style={{
-                background: currentBanner?.startsWith("http")
-                  ? `url(${currentBanner}) center/cover no-repeat`
-                  : currentBanner,
+                background: currentBanner
+                  ? `url("${currentBanner}") center/cover no-repeat`
+                  : "linear-gradient(135deg, color-mix(in srgb, var(--primary) 55%, transparent), var(--card))",
               }}
             >
               {/* Server Icon Overlapping */}

@@ -1,3 +1,4 @@
+import { safeImageUrl } from "@/lib/api/contracts";
 import { ApiError } from "@/lib/api/errors";
 
 export type PermissionTarget = { kind: "role" | "member"; id: string };
@@ -54,7 +55,7 @@ export function parsePermissionSnapshot(value: unknown): PermissionSnapshot {
   return {
     version: text(data.version), resource: { ...resource, name: text(resource.name), kind: resource.kind === undefined ? undefined : text(resource.kind) }, entries,
     roles: list(data.roles).map(value => { const r = object(value); return { id: text(r.id), name: text(r.name), color: typeof r.color === "string" && /^#[\da-f]{6}$/i.test(r.color) ? r.color : null, is_default: r.is_default === true, manageable: r.manageable === true }; }),
-    members: list(data.members).map(value => { const m = object(value); return { id: text(m.id), name: text(m.name), username: text(m.username), avatar_url: typeof m.avatar_url === "string" && m.avatar_url.startsWith("https://") ? m.avatar_url : null, manageable: m.manageable === true }; }),
+    members: list(data.members).map(value => { const m = object(value); return { id: text(m.id), name: text(m.name), username: text(m.username), avatar_url: safeImageUrl(m.avatar_url), manageable: m.manageable === true }; }),
     grantable: list(data.grantable).map(text),
     children: data.children === undefined ? undefined : list(data.children).map(value => { const c = object(value); return { id: text(c.id), name: text(c.name), synced: c.synced === true }; }),
   };

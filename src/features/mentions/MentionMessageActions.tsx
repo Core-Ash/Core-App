@@ -1,3 +1,4 @@
+import { MessageEmbeds } from "@/features/community/components/MessageEmbeds";
 import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,7 +34,17 @@ function useMessageMutations(message: ChatMessageData, context: MentionContext) 
     async remove() {
       update(parseMessage(await api.delete(path)), "message.deleted");
     },
+    /** Hides (or restores) link previews without changing the message text. */
+    async suppressEmbeds(suppressed: boolean) {
+      update(parseMessage(await api.patch(`${path}/embeds`, { suppressed })), "message.updated");
+    },
   };
+}
+
+/** Link previews on the user's own message, with Discord's "remove all embeds" control. */
+export function SuppressibleEmbeds({ message, context }: { message: ChatMessageData; context: MentionContext }) {
+  const { suppressEmbeds } = useMessageMutations(message, context);
+  return <MessageEmbeds embeds={message.embeds} onSuppress={() => void suppressEmbeds(true).catch(() => {})} />;
 }
 
 export function InlineMessageEditor({ message, context, onClose }: { message: ChatMessageData; context: MentionContext; onClose: () => void }) {

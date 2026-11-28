@@ -1,3 +1,4 @@
+import { safeImageUrl } from "@/lib/api/contracts";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAppData } from "@/app/app-data-context";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
@@ -20,7 +21,7 @@ function count(value: unknown): number { if (typeof value !== "number" || !Numbe
 function date(value: unknown) { if (value === null) return null; const result = text(value); if (!Number.isFinite(Date.parse(result))) throw new ApiError("invalid_response"); return result; }
 function image(value: unknown) {
   if (value === null) return null;
-  try { const url = new URL(text(value)); if (url.protocol !== "https:" || url.username || url.password) throw new Error(); return url.href; }
+  try { const url = safeImageUrl(text(value)); if (!url) throw new Error(); return url; }
   catch { throw new ApiError("invalid_response"); }
 }
 function boolean(value: unknown) { if (typeof value !== "boolean") throw new ApiError("invalid_response"); return value; }

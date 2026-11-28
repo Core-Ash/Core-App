@@ -498,7 +498,10 @@ function AccountProfileCard({
     <div className="settings-section-stack">
       <section className="settings-panel settings-account-card" aria-label="Account profile">
         <ProfileBanner userId={user.id} className="settings-account-banner" />
-        <div className="grid gap-3 p-4 sm:grid-cols-2"><AssetUpload context={{ type: "user", id: user.id }} purpose="user_avatar" label="Avatar" /><AssetUpload context={{ type: "user", id: user.id }} purpose="user_banner" label="Profile banner" /></div>
+        <div className="grid gap-6 p-4 sm:grid-cols-2">
+          <div className="space-y-2"><h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Avatar</h3><AssetUpload context={{ type: "user", id: user.id }} purpose="user_avatar" label="Avatar" currentUrl={user.avatar_url} fallback={Array.from(name.trim() || "?")[0]?.toLocaleUpperCase()} changeLabel="Change Avatar" removeLabel="Remove Avatar" description="PNG, JPEG, WebP or GIF up to 10 MB. GIFs are saved as a still image." /></div>
+          <div className="space-y-2"><h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Profile Banner</h3><AssetUpload context={{ type: "user", id: user.id }} purpose="user_banner" label="Profile banner" changeLabel="Change Banner" removeLabel="Remove Banner" description="Shown above your profile. Recommended ratio 2:1, up to 20 MB." /></div>
+        </div>
         <div className="settings-profile">
           <div className="settings-account-avatar-wrap">
             <UserAvatar

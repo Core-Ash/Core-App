@@ -1,3 +1,4 @@
+import { apiConfiguration } from "@/lib/env";
 export type ConversationRef = { type: "channel" | "direct" | "group" | "thread"; id: string };
 export type RealtimeState = "connecting" | "connected" | "reconnecting" | "disconnected" | "authentication_failed";
 export interface RealtimeEvent {
@@ -10,6 +11,10 @@ export interface RealtimeEvent {
 }
 
 /** One transport per session scope. Tickets and events are never persisted. */
+function realtimeBase() {
+  return apiConfiguration.url ? new URL(apiConfiguration.url, location.href).href : location.href;
+}
+
 export class RealtimeClient {
   private socket: WebSocket | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,7 +77,8 @@ export class RealtimeClient {
       const ticket = await this.ticket();
       if (!this.active || generation !== this.generation) return;
       if (!/^[a-f0-9]{64}$/.test(ticket.ticket)) throw new Error("Invalid ticket");
-      const url = new URL(ticket.url, location.href);
+      // A relative ticket path belongs to the API origin, not the page (they differ when VITE_API_URL is cross-origin, e.g. localhost:3001 in dev).
+      const url = new URL(ticket.url, realtimeBase());
       if (url.protocol === "https:") url.protocol = "wss:";
       if (url.protocol === "http:") url.protocol = "ws:";
       if (!['ws:', 'wss:'].includes(url.protocol) || (location.protocol === "https:" && url.protocol !== "wss:") || url.username || url.password || url.search || url.hash) throw new Error("Invalid realtime URL");
