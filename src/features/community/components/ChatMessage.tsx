@@ -191,7 +191,7 @@ export function ChatMessage({
               </p>
             )}
             {!message.deleted && !message.forwarded && (
-              <MessageAttachmentsView attachments={message.attachments} />
+              <MessageAttachmentsView attachments={message.attachments} origin={{ authorName: message.author.name, avatar: <MemberAvatar member={message.author} />, createdAt: message.createdAt }} removal={own && mentionContext && (message.body.trim() || (message.attachments?.length ?? 0) > 1) ? { kind: mentionContext.kind, messageId: message.id } : undefined} />
             )}
           </>
         )}

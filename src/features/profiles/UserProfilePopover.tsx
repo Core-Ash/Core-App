@@ -1,3 +1,4 @@
+import { ProfileBanner } from "@/features/media/ProfileBanner";
 import { useEffect, useId, useRef, useState, type ReactElement, type RefObject } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { useInRouterContext, useLocation } from "react-router";
@@ -87,7 +88,7 @@ function UserProfileCard({ profile, roles, joinedAt, communityId }: ProfileConte
   const name = displayName(profile);
   const handle = fullUsername(profile) || publicUsername(profile);
   return <>
-    <div className="member-profile-banner" aria-hidden="true" />
+    <ProfileBanner userId={profile.id} className="member-profile-banner" />
     <UserAvatar user={{ name, email: "", image: profile.avatar_url }} className="member-profile-avatar" />
     <div className="member-profile-body">
       <h2 className="member-profile-name">{data?.ready && routed ? <ConversationProfileName id={profile.id} name={name} /> : name}</h2>

@@ -60,7 +60,7 @@ export function parseProfile(value: unknown): Profile {
     email: string(data.email),
   };
 }
-function avatarUrl(value: unknown): string | null {
+export function avatarUrl(value: unknown): string | null {
   if (value === null) return null;
   const text = string(value);
   try {
@@ -88,6 +88,8 @@ export function parseCommunity(value: unknown): Community {
     id: uuid(data.id),
     name: string(data.name),
     owner_id: uuid(data.owner_id),
+    ...(data.icon_url === undefined ? {} : { icon_url: avatarUrl(data.icon_url) }),
+    ...(data.banner_url === undefined ? {} : { banner_url: avatarUrl(data.banner_url) }),
   };
 }
 export function parseChannelCategory(value: unknown): ChannelCategory {
@@ -144,7 +146,7 @@ export function parseMessageAttachment(value: unknown): MessageAttachment {
     name: string(data.name),
     content_type: string(data.content_type),
     size_bytes: count(data.size_bytes),
-    url: avatarUrl(data.url)!,
+    url: data.url === `/api/v1/media/${uuid(data.id)}/access` ? string(data.url) : avatarUrl(data.url)!,
   };
 }
 export function parseMessageReactionGroup(value: unknown): MessageReactionGroup {

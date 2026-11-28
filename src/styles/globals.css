@@ -5,6 +5,7 @@
 @import "./friends.css";
 @import "./mentions.css";
 @import "./messages.css";
+@import "./media.css";
 
 @custom-variant dark (&:is(.dark *));
 

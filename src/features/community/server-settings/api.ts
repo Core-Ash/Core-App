@@ -524,7 +524,7 @@ export function useCreateServerEmoji(communityId: string) {
   const { api } = useAppData();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string; url: string }) =>
+    mutationFn: (data: { name: string; url: string; media_id?: string }) =>
       api.post(`/communities/${communityId}/emojis`, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({
@@ -562,7 +562,7 @@ export function useCreateServerSticker(communityId: string) {
   const { api } = useAppData();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string; description?: string; url: string }) =>
+    mutationFn: (data: { name: string; description?: string; url: string; media_id?: string }) =>
       api.post(`/communities/${communityId}/stickers`, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({
@@ -600,7 +600,7 @@ export function useCreateServerSoundboard(communityId: string) {
   const { api } = useAppData();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string; emoji?: string; sound_url: string }) =>
+    mutationFn: (data: { name: string; emoji?: string; sound_url: string; media_id?: string }) =>
       api.post(`/communities/${communityId}/soundboard`, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({

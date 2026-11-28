@@ -259,6 +259,7 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
           setSidebarMenuPos({ x: e.clientX, y: e.clientY });
         }}
       >
+        {community?.banner_url && <img src={community.banner_url} alt="" className="h-28 w-full object-cover" />}
         {community && (
           <nav className="community-navigation" aria-label="Server events">
             <Link

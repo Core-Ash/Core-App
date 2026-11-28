@@ -71,12 +71,16 @@ export function createApiClient({
           );
         }
         let code: string | null = null;
+        let detail: string | null = null;
         try {
           const text = await response.text();
           if (text) {
-            const parsed = JSON.parse(text) as { code?: unknown };
+            const parsed = JSON.parse(text) as { code?: unknown; error?: unknown };
             if (typeof parsed?.code === "string") {
               code = parsed.code;
+            }
+            if (typeof parsed?.error === "string") {
+              detail = parsed.error;
             }
           }
         } catch {
@@ -87,6 +91,7 @@ export function createApiClient({
           response.status,
           response.headers.get("Retry-After"),
           code,
+          detail,
         );
       }
       if (response.status === 204)

@@ -1,3 +1,4 @@
+import { ExpressionUpload } from "@/features/media/ExpressionUpload";
 import { useState } from "react";
 import { Smile, Image, Volume2, Plus, Trash2, Play, Pause } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ export function EmojiSettings({
 
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
+  const [mediaId, setMediaId] = useState<string | undefined>();
   const [error, setError] = useState("");
   const [showAdd, setShowAdd] = useState(false);
 
@@ -38,16 +40,17 @@ export function EmojiSettings({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!name.trim() || !url.trim()) {
-      setError("Name and URL are required");
+    if (!name.trim() || !url.trim() || !mediaId) {
+      setError("Choose a name and upload a file");
       return;
     }
     createEmoji.mutate(
-      { name: name.trim(), url: url.trim() },
+      { name: name.trim(), url: url.trim(), media_id: mediaId },
       {
         onSuccess: () => {
           setName("");
           setUrl("");
+          setMediaId(undefined);
           setShowAdd(false);
         },
         onError: (err: unknown) => {
@@ -98,12 +101,7 @@ export function EmojiSettings({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-muted-foreground">Image URL</label>
-                  <Input
-                    placeholder="https://.../emoji.png"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                  />
+                  <ExpressionUpload communityId={settings.id} purpose="custom_emoji" onReady={(id, uploadedUrl) => { setMediaId(id); setUrl(uploadedUrl); }} />
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -167,6 +165,7 @@ export function StickerSettings({
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
   const [url, setUrl] = useState("");
+  const [mediaId, setMediaId] = useState<string | undefined>();
   const [error, setError] = useState("");
   const [showAdd, setShowAdd] = useState(false);
 
@@ -176,17 +175,18 @@ export function StickerSettings({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!name.trim() || !url.trim()) {
-      setError("Name and URL are required");
+    if (!name.trim() || !url.trim() || !mediaId) {
+      setError("Choose a name and upload a file");
       return;
     }
     createSticker.mutate(
-      { name: name.trim(), description: desc.trim() || undefined, url: url.trim() },
+      { name: name.trim(), description: desc.trim() || undefined, url: url.trim(), media_id: mediaId },
       {
         onSuccess: () => {
           setName("");
           setDesc("");
           setUrl("");
+          setMediaId(undefined);
           setShowAdd(false);
         },
         onError: (err: unknown) => {
@@ -237,12 +237,7 @@ export function StickerSettings({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-muted-foreground">Image URL</label>
-                  <Input
-                    placeholder="https://.../sticker.png"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                  />
+                  <ExpressionUpload communityId={settings.id} purpose="sticker" onReady={(id, uploadedUrl) => { setMediaId(id); setUrl(uploadedUrl); }} />
                 </div>
                 <div className="col-span-2 space-y-1">
                   <label className="text-xs font-bold text-muted-foreground">Description (Optional)</label>
@@ -318,6 +313,7 @@ export function SoundboardSettings({
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("🔊");
   const [url, setUrl] = useState("");
+  const [mediaId, setMediaId] = useState<string | undefined>();
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -327,16 +323,17 @@ export function SoundboardSettings({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!name.trim() || !url.trim()) {
-      setError("Name and sound URL are required");
+    if (!name.trim() || !url.trim() || !mediaId) {
+      setError("Choose a name and upload an audio file");
       return;
     }
     createSound.mutate(
-      { name: name.trim(), emoji: emoji.trim() || undefined, sound_url: url.trim() },
+      { name: name.trim(), emoji: emoji.trim() || undefined, sound_url: url.trim(), media_id: mediaId },
       {
         onSuccess: () => {
           setName("");
           setUrl("");
+          setMediaId(undefined);
           setShowAdd(false);
         },
         onError: (err: unknown) => {
@@ -401,12 +398,7 @@ export function SoundboardSettings({
                   />
                 </div>
                 <div className="space-y-1 col-span-3">
-                  <label className="text-xs font-bold text-muted-foreground">Audio URL (https://...)</label>
-                  <Input
-                    placeholder="https://.../sound.mp3"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                  />
+                  <ExpressionUpload communityId={settings.id} purpose="soundboard" onReady={(id, uploadedUrl) => { setMediaId(id); setUrl(uploadedUrl); }} />
                 </div>
               </div>
               <div className="flex items-center gap-2">

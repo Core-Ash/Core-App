@@ -1,4 +1,6 @@
-import { AtSign, CornerUpRight, FileText, Paperclip, Reply, X } from "lucide-react";
+import type { MediaOrigin } from "@/features/media/MediaViewer";
+import { MediaAttachmentList, type AttachmentRemoval } from "@/features/media/MediaAttachment";
+import { AtSign, CornerUpRight, Paperclip, Reply, X } from "lucide-react";
 import { displayName } from "@/lib/display-name";
 import type {
   ForwardedMessageSnapshot,
@@ -114,45 +116,17 @@ export function ComposerReplyBanner({
 
 export function MessageAttachmentsView({
   attachments,
+  removal,
+  origin,
 }: {
   attachments?: readonly MessageAttachment[];
+  removal?: AttachmentRemoval;
+  origin?: MediaOrigin;
 }) {
   if (!attachments || attachments.length === 0) return null;
   return (
     <div className="message-attachments" role="group" aria-label="Message attachments">
-      {attachments.map((att) => {
-        const isImage = att.content_type.startsWith("image/");
-        return isImage ? (
-          <a
-            key={att.id}
-            href={att.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="message-attachment-image-link"
-          >
-            <img
-              src={att.url}
-              alt={att.name}
-              className="message-attachment-image"
-              loading="lazy"
-            />
-          </a>
-        ) : (
-          <a
-            key={att.id}
-            href={att.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="message-attachment-file"
-          >
-            <FileText className="size-4 text-primary shrink-0" aria-hidden="true" />
-            <span className="truncate font-medium text-sm">{att.name}</span>
-            <span className="text-xs text-muted-foreground shrink-0">
-              {Math.max(1, Math.round(att.size_bytes / 1024))} KB
-            </span>
-          </a>
-        );
-      })}
+      <MediaAttachmentList attachments={attachments} removal={removal} origin={origin} />
     </div>
   );
 }
@@ -180,7 +154,7 @@ export function ForwardedMessageCard({
         <span>{authorName}</span>
       </div>
       {forwarded.body && <p className="forwarded-message-body">{forwarded.body}</p>}
-      <MessageAttachmentsView attachments={forwarded.attachments} />
+      <MessageAttachmentsView attachments={forwarded.attachments} origin={{ authorName, createdAt: forwarded.created_at }} />
     </div>
   );
 }

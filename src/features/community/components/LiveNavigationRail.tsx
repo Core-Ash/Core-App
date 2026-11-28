@@ -45,9 +45,9 @@ export function LiveNavigationRail() {
                 !personal && community?.id === item.id && "is-active",
               )}
             >
-              <span className="text-sm font-semibold" aria-hidden="true">
+              {item.icon_url ? <img src={item.icon_url} alt="" className="size-full rounded-[inherit] object-cover" /> : <span className="text-sm font-semibold" aria-hidden="true">
                 {Array.from(item.name).slice(0, 2).join("").toLocaleUpperCase()}
-              </span>
+              </span>}
             </Link>
           </Tooltip>
         ))}

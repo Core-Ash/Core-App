@@ -1,6 +1,6 @@
+import { AssetUpload } from "@/features/media/AssetUpload";
 import { useState } from "react";
-import { Upload, ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ShieldCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PRESET_BANNERS, type ServerSettingsData, type UpdateServerSettingsInput } from "./types";
@@ -54,6 +54,7 @@ export function ServerProfileSettings({
 
   return (
     <div className="server-profile-grid">
+
       {/* Left Column: Form Controls */}
       <div className="server-profile-form space-y-6">
         <div>
@@ -87,36 +88,7 @@ export function ServerProfileSettings({
           <p className="text-xs text-muted-foreground">
             We recommend an image of at least 512×512 px.
           </p>
-          <div className="flex items-center gap-3 pt-1">
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              className="relative overflow-hidden cursor-pointer"
-              onClick={() => {
-                const url = window.prompt("Enter icon URL (https://...):", currentIcon);
-                if (url !== null) {
-                  onChangeDraft((prev) => ({ ...prev, icon_url: url.trim() || null }));
-                }
-              }}
-            >
-              <Upload className="size-4 mr-1.5" />
-              Change Server Icon
-            </Button>
-            {currentIcon && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:bg-destructive/10"
-                onClick={() =>
-                  onChangeDraft((prev) => ({ ...prev, icon_url: null }))
-                }
-              >
-                Remove Icon
-              </Button>
-            )}
-          </div>
+          <AssetUpload context={{ type: "community", id: settings.id }} purpose="server_icon" label="Server icon" />
         </div>
 
         <div className="h-px bg-border my-4" />
@@ -129,6 +101,7 @@ export function ServerProfileSettings({
           <p className="text-xs text-muted-foreground">
             Choose a gradient background for your server banner preview.
           </p>
+          <AssetUpload context={{ type: "community", id: settings.id }} purpose="server_banner" label="Server banner" />
           <div className="grid grid-cols-5 gap-2.5 pt-1">
             {PRESET_BANNERS.map((preset) => {
               const isSelected = currentBanner === preset.gradient || currentBanner === preset.id;
@@ -162,6 +135,7 @@ export function ServerProfileSettings({
           <p className="text-xs text-muted-foreground">
             Add up to 5 highlights showing the vibe and character of your server.
           </p>
+          <AssetUpload context={{ type: "community", id: settings.id }} purpose="server_banner" label="Server banner" />
           <div className="grid grid-cols-5 gap-2 pt-1">
             {[0, 1, 2, 3, 4].map((index) => {
               const emoji = currentHighlights[index];

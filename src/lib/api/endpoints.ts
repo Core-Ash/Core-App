@@ -21,15 +21,6 @@ import {
 } from "@/lib/api/contracts";
 import type { ChannelAccessFilters, MessageAttachment, MessageCursor } from "@/lib/api/types";
 
-function attachmentPayload(items: MessageAttachment[]) {
-  return items.map((a) => ({
-    id: a.id,
-    name: a.name,
-    content_type: a.content_type,
-    size_bytes: a.size_bytes,
-    url: a.url,
-  }));
-}
 
 export const endpoints = {
   members: async (api: ApiClient, communityId: string, channelId: string | undefined, search: string, afterId: string | null, signal?: AbortSignal) => {
@@ -190,7 +181,7 @@ export const endpoints = {
         ...(input.mentions ? { mentions: mentionPayload(input.mentions) } : {}),
         ...(input.reply_to_message_id ? { reply_to_message_id: input.reply_to_message_id } : {}),
         ...(input.reply_mention !== undefined ? { reply_mention: input.reply_mention } : {}),
-        ...(input.attachments?.length ? { attachments: attachmentPayload(input.attachments) } : {}),
+        ...(input.attachments?.length ? { attachment_ids: input.attachments.map((item) => item.id) } : {}),
       }),
     ),
   getMessageAround: async (
@@ -334,7 +325,7 @@ export const endpoints = {
         ...(input.mentions ? { mentions: mentionPayload(input.mentions) } : {}),
         ...(input.reply_to_message_id ? { reply_to_message_id: input.reply_to_message_id } : {}),
         ...(input.reply_mention !== undefined ? { reply_mention: input.reply_mention } : {}),
-        ...(input.attachments?.length ? { attachments: attachmentPayload(input.attachments) } : {}),
+        ...(input.attachments?.length ? { attachment_ids: input.attachments.map((item) => item.id) } : {}),
       }),
     ),
   conversations: async (api: ApiClient, signal?: AbortSignal) =>
@@ -407,7 +398,7 @@ export const endpoints = {
         ...(input.mentions ? { mentions: mentionPayload(input.mentions) } : {}),
         ...(input.reply_to_message_id ? { reply_to_message_id: input.reply_to_message_id } : {}),
         ...(input.reply_mention !== undefined ? { reply_mention: input.reply_mention } : {}),
-        ...(input.attachments?.length ? { attachments: attachmentPayload(input.attachments) } : {}),
+        ...(input.attachments?.length ? { attachment_ids: input.attachments.map((item) => item.id) } : {}),
       }),
     ),
 };

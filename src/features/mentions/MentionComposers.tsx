@@ -6,7 +6,7 @@ import { useMembers } from "@/features/community/api/hooks";
 import { MessageComposer } from "@/features/community/components/MessageComposer";
 import { parseList, record, string, uuid } from "@/lib/api/contracts";
 import { ApiError } from "@/lib/api/errors";
-import type { MessageReplyReference, PublicProfile } from "@/lib/api/types";
+import type { MessageReplyReference, PublicProfile, MessageAttachment } from "@/lib/api/types";
 import type { Mention, MentionSuggestion } from "./model";
 
 function useSearch() {
@@ -24,6 +24,7 @@ interface Props {
   placeholder?: string;
   autoFocus?: boolean;
   canSendMessages?: boolean;
+  canAttachFiles?: boolean;
   disabledReason?: string;
   initialBody?: string;
   initialMentions?: Mention[];
@@ -32,7 +33,7 @@ interface Props {
   replyMention?: boolean;
   onToggleReplyMention?: (enabled: boolean) => void;
   onCancelReply?: () => void;
-  onSend: (body: string, mentions?: Mention[]) => void | Promise<void>;
+  onSend: (body: string, mentions?: Mention[], attachments?: MessageAttachment[]) => void | Promise<void>;
 }
 export function ChannelMentionComposer({ communityId, channelId, ...props }: Props & { communityId: string; channelId: string }) {
   const { api, ready } = useAppData();

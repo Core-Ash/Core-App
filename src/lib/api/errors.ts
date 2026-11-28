@@ -43,16 +43,30 @@ export class ApiError extends Error {
     public readonly status: number | null = null,
     public readonly retryAfter: number | null = null,
     public readonly code: string | null = null,
+    detail: string | null = null,
   ) {
-    super(messages[kind]);
+    super(validationMessage(kind, detail) ?? messages[kind]);
     this.name = "ApiError";
   }
+}
+
+/**
+ * Validation failures carry the backend's own reason (for example "Image has
+ * too many pixels") so users can fix their input. Only short single-line text
+ * is used; anything else falls back to the generic message.
+ */
+function validationMessage(kind: ApiErrorKind, detail: string | null): string | null {
+  if (kind !== "validation" || !detail) return null;
+  const text = detail.trim();
+  if (!text || text.length > 200 || /[\r\n<>]/.test(text)) return null;
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 export function responseError(
   status: number,
   retryAfter: string | null,
   code: string | null = null,
+  detail: string | null = null,
 ): ApiError {
   const seconds =
     retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : null;
@@ -70,7 +84,7 @@ export function responseError(
               : [400, 413, 415, 422].includes(status)
                 ? "validation"
                 : "unavailable";
-  return new ApiError(kind, status, seconds, code);
+  return new ApiError(kind, status, seconds, code, detail);
 }
 
 export function apiErrorMessage(error: unknown): string {

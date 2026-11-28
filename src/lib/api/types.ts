@@ -31,6 +31,8 @@ export interface MemberPage {
   next_cursor: string | null;
 }
 export interface Community {
+  icon_url?: string | null;
+  banner_url?: string | null;
   id: string;
   name: string;
   owner_id: string;

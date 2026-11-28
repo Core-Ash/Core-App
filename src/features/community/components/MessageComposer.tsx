@@ -1,3 +1,7 @@
+import { useMediaUpload } from "@/features/media/use-media-upload";
+import { UploadQueue } from "@/features/media/UploadQueue";
+import { useFileDropZone } from "@/features/media/use-file-drop-zone";
+import type { MediaContext } from "@/features/media/api";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTyping } from "@/lib/realtime/use-typing";
 import type { ConversationRef } from "@/lib/realtime/RealtimeClient";
@@ -5,8 +9,8 @@ import { MentionAutocomplete } from "@/features/mentions/MentionAutocomplete";
 import { mentionQuery, reconcileMentionEdit, reconcileMentions, type Mention, type MentionSuggestion } from "@/features/mentions/model";
 import { ComposerReplyBanner } from "@/features/community/components/MessageReplyAndForward";
 import { parseMentions } from "@/lib/api/contracts";
-import type { MessageReplyReference } from "@/lib/api/types";
-import { Image, Lock, Plus, SendHorizontal, Smile } from "lucide-react";
+import type { MessageReplyReference, MessageAttachment } from "@/lib/api/types";
+import { Image, Lock, Plus, Upload, SendHorizontal, Smile } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -14,12 +18,13 @@ import { apiErrorMessage } from "@/lib/api/errors";
 
 interface MessageComposerProps {
   realtimeConversation?: ConversationRef;
+  canAttachFiles?: boolean;
   channelName: string;
   placeholder?: string;
   communityId?: string;
   canSendMessages?: boolean;
   disabledReason?: string;
-  onSend: (body: string, mentions?: Mention[]) => void | Promise<void>;
+  onSend: (body: string, mentions?: Mention[], attachments?: MessageAttachment[]) => void | Promise<void>;
   initialBody?: string;
   initialMentions?: Mention[];
   submitLabel?: string;
@@ -39,6 +44,7 @@ export function MessageComposer({
   placeholder,
   communityId,
   canSendMessages = true,
+  canAttachFiles = true,
   disabledReason,
   onSend,
   mentionSuggestions = [],
@@ -53,6 +59,11 @@ export function MessageComposer({
   onToggleReplyMention,
   onCancelReply,
 }: MessageComposerProps) {
+  const mediaContext: MediaContext | undefined = realtimeConversation ? { type: realtimeConversation.type === "channel" || realtimeConversation.type === "thread" ? realtimeConversation.type : "conversation", id: realtimeConversation.id } : undefined;
+  const uploads = useMediaUpload(canAttachFiles && canSendMessages ? mediaContext : undefined);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const dragging = useFileDropZone(uploads.available && !submitting && canSendMessages, uploads.add);
   const [draft, setDraft] = useState(initialBody);
   const typingNames = useTyping(realtimeConversation, draft);
   const [mentions, setMentions] = useState<Mention[]>(initialMentions);
@@ -62,7 +73,6 @@ export function MessageComposer({
   const inputId = useId();
   const helpId = `${inputId}-help`;
   const errorId = `${inputId}-error`;
-  const [submitting, setSubmitting] = useState(false);
   const composing = useRef(false);
   const editRange = useRef<{ start: number; end: number } | null>(null);
   const active = Math.min(selected, Math.max(0, mentionSuggestions.length - 1));
@@ -92,7 +102,7 @@ export function MessageComposer({
     }
   }, [autoFocus, replyTo]);
   const maximum = 4000;
-  const ready = draft.trim().length > 0;
+  const ready = (draft.trim().length > 0 || uploads.items.length > 0) && uploads.ready;
   async function send() {
     if (!ready || locked.current || !canSendMessages) return;
     if (Array.from(draft.trim()).length > maximum || draft.includes("\0")) {
@@ -106,8 +116,10 @@ export function MessageComposer({
     try {
       const leading = draft.length - draft.trimStart().length;
       const trimmedMentions = mentions.map((m) => ({ ...m, start: m.start - leading, end: m.end - leading }));
-      const result = trimmedMentions.length ? onSend(draft.trim(), trimmedMentions) : onSend(draft.trim());
+      const attachments = uploads.items.flatMap((item) => item.media ? [{ id: item.media.id, name: item.media.filename, content_type: item.media.content_type, size_bytes: item.media.size_bytes, url: `/api/v1/media/${item.media.id}/access` }] : []);
+      const result = attachments.length ? onSend(draft.trim(), trimmedMentions, attachments) : trimmedMentions.length ? onSend(draft.trim(), trimmedMentions) : onSend(draft.trim());
       if (result) { setSubmitting(true); await result; }
+      uploads.clear();
       setDraft("");
       setMentions([]); closeMentions();
       setAnnouncement("Message queued.");
@@ -167,7 +179,7 @@ export function MessageComposer({
   }
 
   return (
-    <div className="composer-area relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeMentions(); }}>
+    <div className="composer-area relative" onDragOver={(event) => { if (uploads.available && !submitting) event.preventDefault(); }} onDrop={(event) => { if (uploads.available && !submitting) { event.preventDefault(); uploads.add(Array.from(event.dataTransfer.files)); } }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeMentions(); }}>
       {typingNames.length > 0 && <div role="status" className="px-4 text-xs text-muted-foreground">{typingNames.slice(0, 3).join(" and ")} {typingNames.length === 1 ? "is" : "are"} typing…</div>}
       {query && onMentionSearch && <MentionAutocomplete id={popupId} items={mentionSuggestions} selected={active} loading={mentionsLoading} onSelect={insertMention} onHighlight={setSelected} />}
       {replyTo && onCancelReply && (
@@ -178,6 +190,10 @@ export function MessageComposer({
           onCancel={onCancelReply}
         />
       )}
+      {dragging && <div className="file-drop-overlay" aria-hidden="true"><div className="file-drop-panel"><Upload aria-hidden="true" /><p className="file-drop-title">Drop files to upload</p><p className="file-drop-hint">Upload to #{channelName}</p></div></div>}
+      <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/ogg,audio/wav,application/pdf,text/plain" className="sr-only" aria-label="Choose attachments" onChange={(event) => { uploads.add(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+      <div className={`composer-shell${uploads.items.length ? " has-uploads" : ""}`}>
+      <UploadQueue items={uploads.items} remove={uploads.remove} retry={uploads.retry} cancel={uploads.cancel} />
       <form
         className="message-composer"
         aria-label="Message composer"
@@ -186,12 +202,13 @@ export function MessageComposer({
           void send();
         }}
       >
-        <Tooltip content="Attachments are unavailable">
+        <Tooltip content={!uploads.available ? "Attachments are unavailable" : uploads.items.length >= 10 ? "Attachment limit reached" : "Attach files"}>
           <button
             type="button"
             className="icon-button attachment-button"
-            disabled
-            aria-label="Attachments unavailable"
+            disabled={!uploads.available || submitting || uploads.items.length >= 10}
+            onClick={() => fileInput.current?.click()}
+            aria-label={uploads.available ? "Attach files" : "Attachments unavailable"}
           >
             <Plus size={27} strokeWidth={1.6} aria-hidden="true" />
           </button>
@@ -312,6 +329,7 @@ export function MessageComposer({
           </Button>
         </div>
       </form>
+      </div>
       <div className="composer-help" id={helpId}>
         <span>
           Enter to send · Shift+Enter for a new line

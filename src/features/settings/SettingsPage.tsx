@@ -1,3 +1,5 @@
+import { ProfileBanner } from "@/features/media/ProfileBanner";
+import { AssetUpload } from "@/features/media/AssetUpload";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -495,7 +497,8 @@ function AccountProfileCard({
   return (
     <div className="settings-section-stack">
       <section className="settings-panel settings-account-card" aria-label="Account profile">
-        <div className="settings-account-banner" aria-hidden="true" />
+        <ProfileBanner userId={user.id} className="settings-account-banner" />
+        <div className="grid gap-3 p-4 sm:grid-cols-2"><AssetUpload context={{ type: "user", id: user.id }} purpose="user_avatar" label="Avatar" /><AssetUpload context={{ type: "user", id: user.id }} purpose="user_banner" label="Profile banner" /></div>
         <div className="settings-profile">
           <div className="settings-account-avatar-wrap">
             <UserAvatar

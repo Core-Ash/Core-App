@@ -242,12 +242,14 @@ function LiveConversation({
                   channelId={channel.id}
                   channelName={channel.name}
                   canSendMessages={channel.can_send_messages !== false}
+                  canAttachFiles={channel.can_attach_files !== false}
                   replyTo={replyingTo}
                   replyMention={replyMention}
                   onToggleReplyMention={setReplyMention}
                   onCancelReply={() => setReplyingTo(null)}
-                  onSend={(body, mentions) => {
+                  onSend={(body, mentions, attachments) => {
                     send.send(body, mentions, {
+                      attachments,
                       replyTo: replyingTo,
                       replyMention,
                     });
@@ -334,12 +336,14 @@ function LiveConversation({
                   channelId={channel.id}
                   channelName={channel.name}
                   canSendMessages={channel.can_send_messages !== false}
+                  canAttachFiles={channel.can_attach_files !== false}
                   replyTo={replyingTo}
                   replyMention={replyMention}
                   onToggleReplyMention={setReplyMention}
                   onCancelReply={() => setReplyingTo(null)}
-                  onSend={(body, mentions) => {
+                  onSend={(body, mentions, attachments) => {
                     send.send(body, mentions, {
+                      attachments,
                       replyTo: replyingTo,
                       replyMention,
                     });

@@ -42,6 +42,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           void queries.invalidateQueries({ queryKey: ["thread"] });
           void queries.invalidateQueries({ queryKey: ["conversations"] });
         }
+        if (event.type === "media.updated") void queries.invalidateQueries();
         if (event.type === "notifications.updated") void queries.invalidateQueries({ queryKey: ["mention-notifications"] });
         if (event.type === "conversation.updated") {
           const data = event.data as { id: string; last_message: unknown; last_message_at: string };
