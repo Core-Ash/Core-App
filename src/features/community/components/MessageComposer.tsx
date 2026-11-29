@@ -1,7 +1,8 @@
 import { useMediaUpload } from "@/features/media/use-media-upload";
 import { UploadQueue } from "@/features/media/UploadQueue";
 import { useFileDropZone } from "@/features/media/use-file-drop-zone";
-import type { MediaContext } from "@/features/media/api";
+import { validateFile, type MediaContext } from "@/features/media/api";
+import { clipboardImages, usePageImagePaste, type ClipboardImages } from "@/features/media/clipboard";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTyping } from "@/lib/realtime/use-typing";
 import type { ConversationRef } from "@/lib/realtime/RealtimeClient";
@@ -92,7 +93,39 @@ export function MessageComposer({
   }
   const [announcement, setAnnouncement] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const attachErrorId = `${inputId}-attach-error`;
   const locked = useRef(false);
+  const wantsImages = (pasted: ClipboardImages) => !pasted.textRendering && (pasted.files.length > 0 || pasted.unsupported > 0);
+  /**
+   * Routes pasted images into the same upload queue as the file picker and drops.
+   * Returns true when the native paste should be suppressed (images only, no text).
+   */
+  function attachPasted(pasted: ClipboardImages) {
+    if (!wantsImages(pasted)) return false;
+    if (!uploads.available || submitting) {
+      setAttachError(canAttachFiles ? "Attachments are unavailable right now." : "You do not have permission to attach files here.");
+      return false;
+    }
+    let message: string | null = pasted.unsupported ? "This image type is unsupported. Paste a PNG, JPEG, WebP, or GIF image." : null;
+    const valid = pasted.files.filter((file) => {
+      try { validateFile(file, "message_attachment"); return true; } catch (failure) { message = failure instanceof Error ? failure.message : "This image cannot be attached."; return false; }
+    });
+    const accepted = valid.length ? uploads.add(valid) : 0;
+    if (accepted < valid.length) message = "You can attach up to 10 files per message.";
+    setAttachError(message);
+    if (accepted) setAnnouncement(accepted === 1 ? `Attached ${valid[0]?.name ?? "image"}.` : `Attached ${accepted} images.`);
+    // Mixed payloads keep their text: the browser inserts it natively.
+    return !pasted.hasText;
+  }
+  // Pastes while the conversation (not another field or dialog) is focused.
+  usePageImagePaste(uploads.available && !submitting, (event) => {
+    const pasted = clipboardImages(event.clipboardData);
+    if (!wantsImages(pasted)) return;
+    event.preventDefault();
+    attachPasted(pasted);
+    input.current?.focus();
+  });
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const element = input.current;
@@ -120,6 +153,7 @@ export function MessageComposer({
       const result = attachments.length ? onSend(draft.trim(), trimmedMentions, attachments) : trimmedMentions.length ? onSend(draft.trim(), trimmedMentions) : onSend(draft.trim());
       if (result) { setSubmitting(true); await result; }
       uploads.clear();
+      setAttachError(null);
       setDraft("");
       setMentions([]); closeMentions();
       setAnnouncement("Message queued.");
@@ -230,9 +264,7 @@ export function MessageComposer({
           aria-controls={query && onMentionSearch ? popupId : undefined}
           aria-activedescendant={query && mentionSuggestions.length ? `${popupId}-${active}` : undefined}
           aria-invalid={Boolean(error)}
-          aria-describedby={
-            error ? `${helpId} ${errorId}` : helpId
-          }
+          aria-describedby={[helpId, error && errorId, attachError && attachErrorId].filter(Boolean).join(" ")}
           onChange={(event) => {
             const range = editRange.current;
             editRange.current = null;
@@ -260,6 +292,7 @@ export function MessageComposer({
             event.clipboardData.setData("application/x-core-mentions", JSON.stringify({ body, mentions: copied }));
           }}
           onPaste={(event) => {
+            if (attachPasted(clipboardImages(event.clipboardData))) { event.preventDefault(); return; }
             const data = event.clipboardData.getData("application/x-core-mentions");
             if (!data) return;
             try {
@@ -349,6 +382,7 @@ export function MessageComposer({
           {error} Your draft has been kept.
         </p>
       )}
+      {attachError && <p id={attachErrorId} role="alert" className="mt-2 text-sm text-destructive">{attachError}</p>}
       <p role="status" className="sr-only">
         {announcement}
       </p>

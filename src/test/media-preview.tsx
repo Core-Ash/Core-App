@@ -64,6 +64,18 @@ setTimeout(async () => {
     transfer.items.add(new File(["x".repeat(100)], "notes.txt", { type: "text/plain" }));
     input.files = transfer.files; input.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  // ?paste=composer|page dispatches a real ClipboardEvent shaped like a Snipping Tool screenshot.
+  if (params.get("paste")) {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([await (await realFetch(picture(1920, 1080, 10))).blob()], "image.png", { type: "image/png" }));
+    const target = params.get("paste") === "page" ? document.body : document.querySelector("textarea")!;
+    if (target instanceof HTMLTextAreaElement) target.focus();
+    for (let n = 0; n < Number(params.get("times") ?? 1); n += 1) {
+      const accepted = !target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+      const pre = document.createElement("pre"); pre.className = "paste-probe"; pre.textContent = `prevented=${accepted}`; document.body.append(pre);
+    }
+    setTimeout(() => { const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = `cards=${Array.from(document.querySelectorAll(".upload-card-name")).map((n) => n.textContent).join("|")} focus=${document.activeElement?.tagName} thumb=${Array.from(document.querySelectorAll<HTMLElement>(".upload-card-preview")).map((e) => `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`).join(",")} docW=${document.documentElement.scrollWidth}/${innerWidth}`; document.body.append(pre); }, 300);
+  }
   if (params.get("preview")) setTimeout(() => document.querySelector<HTMLButtonElement>('button[aria-label^="Preview"]')?.click(), 300);
   if (params.get("open")) document.querySelector<HTMLButtonElement>(".media-image-button")?.click();
 }, 400);

@@ -21,10 +21,12 @@ export function useMediaUpload(context: MediaContext | undefined, purpose: Media
       update((all) => all.map((entry) => entry.id === item.id ? { ...entry, status: controller.signal.aborted ? "cancelled" : "failed", error: controller.signal.aborted ? undefined : error instanceof Error ? error.message : "Upload failed." } : entry));
     } finally { controllers.current.delete(item.id); }
   }
+  /** Queues files for upload up to the attachment limit; returns how many were accepted. */
   function add(files: File[]) {
     const capacity = Math.max(0, (purpose === "message_attachment" ? 10 : 1) - current.current.length);
     const additions: UploadItem[] = files.slice(0, capacity).map((file) => ({ id: crypto.randomUUID(), file, status: "selected", percent: 0 }));
     update((all) => [...all, ...additions]); for (const item of additions) void run(item);
+    return additions.length;
   }
   function remove(id: string) {
     controllers.current.get(id)?.abort();
