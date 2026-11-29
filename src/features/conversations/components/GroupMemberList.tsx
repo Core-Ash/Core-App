@@ -45,7 +45,7 @@ export function GroupMemberList({
           return (
             <li key={member.id} className="group-member-item">
               <div className="group-member-info">
-                <MemberIdentity profile={member.profile} />
+                <MemberIdentity profile={member.profile} presence />
                 {isMemberOwner && (
                   <span className="group-owner-badge" title="Group Owner" aria-label="Group Owner">
                     <Crown size={12} aria-hidden="true" />

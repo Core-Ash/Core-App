@@ -4,6 +4,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { useInRouterContext, useLocation } from "react-router";
 import { Plus, X } from "lucide-react";
 import { UserAvatar } from "@/components/common/UserAvatar";
+import { PresenceAvatar } from "@/components/common/PresenceAvatar";
 import { useOptionalAppData } from "@/app/app-data-context";
 import { useCurrentUser, useMembers } from "@/features/community/api/hooks";
 import { ConversationProfileName } from "@/features/conversations/components/ConversationProfileName";
@@ -89,7 +90,7 @@ function UserProfileCard({ profile, roles, joinedAt, communityId }: ProfileConte
   const handle = fullUsername(profile) || publicUsername(profile);
   return <>
     <ProfileBanner userId={profile.id} className="member-profile-banner" />
-    <UserAvatar user={{ name, email: "", image: profile.avatar_url }} className="member-profile-avatar" />
+    <PresenceAvatar userId={profile.id} size="lg"><UserAvatar user={{ name, email: "", image: profile.avatar_url }} className="member-profile-avatar" /></PresenceAvatar>
     <div className="member-profile-body">
       <h2 className="member-profile-name">{data?.ready && routed ? <ConversationProfileName id={profile.id} name={name} /> : name}</h2>
       {handle && <p className="member-profile-handle">{fullUsername(profile) || `@${handle}`}</p>}

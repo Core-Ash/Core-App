@@ -80,7 +80,7 @@ export function ConversationHeader({
         <div className="conversation-header-info">
           {isDirect && otherMember ? (
             <div className="conversation-header-user">
-              <MemberIdentity profile={otherMember.profile} />
+              <MemberIdentity profile={otherMember.profile} presence />
             </div>
           ) : (
             <div className="conversation-header-group">

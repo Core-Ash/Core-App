@@ -69,6 +69,12 @@ export class RealtimeClient {
     if (this.state !== "connected" || this.socket?.readyState !== WebSocket.OPEN) return;
     this.socket.send(JSON.stringify({ version: 1, type, data: { conversation_type: ref.type, conversation_id: ref.id } }));
   }
+  /** Sends a non-conversation protocol message; false when not connected. */
+  sendData(type: string, data: unknown) {
+    if (this.state !== "connected" || this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify({ version: 1, type, data }));
+    return true;
+  }
   resynchronize() { this.socket?.close(4000, "resync_required"); }
   private async connect() {
     const generation = ++this.generation;

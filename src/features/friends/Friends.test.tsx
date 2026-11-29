@@ -48,7 +48,7 @@ describe("public identity and friends", () => {
     expect(screen.queryByRole("button", { name: /Refresh/i })).not.toBeInTheDocument();
     expect(screen.getByText("It's quiet for now")).toBeInTheDocument();
     expect(screen.getByText("When your friends start playing games or joining activities, you'll see them here.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Online" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Online" })).not.toBeDisabled();
     fireEvent.click(screen.getAllByRole("button", { name: "Add Friend" })[0]!);
     fireEvent.change(screen.getByLabelText("Full username"), { target: { value: "Ash" } });
     fireEvent.click(screen.getByRole("button", { name: "Send Friend Request" }));

@@ -770,6 +770,10 @@ function NotificationsSection() {
         <p className="settings-description">
           Real-time push notifications and notification sounds require live event delivery and are not connected yet.
         </p>
+        <p className="settings-description">
+          While your status is Do Not Disturb, desktop notification popups and notification sounds are suppressed.
+          Messages, unread counts and mentions still arrive normally.
+        </p>
 
         <div className="settings-disabled-list">
           <div className="settings-disabled-row">

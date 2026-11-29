@@ -8,6 +8,10 @@ import { updateCachedMessage } from "@/features/community/api/message-cache";
 import { RealtimeClient, type RealtimeEvent, type RealtimeState } from "./RealtimeClient";
 import { RealtimeContext, type TypingUser } from "./context";
 import { applyMessageEvent, historyKey } from "./cache";
+import { PresenceStore } from "./presence";
+import { trackIdle } from "./idle";
+
+const DEFAULT_IDLE_SECONDS = 300;
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { api, ready } = useAppData();
@@ -19,6 +23,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<RealtimeState>("disconnected");
   const [typing, setTyping] = useState<Record<string, TypingUser[]>>({});
   const [subscribed, setSubscribed] = useState<ReadonlySet<string>>(new Set());
+  const [presence] = useState(() => new PresenceStore());
+  const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS);
+  const idleTracker = useRef<{ isIdle: () => boolean } | null>(null);
   const [client] = useState(() => {
     const syncing = new Map<string, RealtimeEvent[]>();
     const versions = new Map<string, number>();
@@ -36,7 +43,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       () => api.post<{ ticket: string; url: string }>("/realtime/ticket"),
       (event, transport) => {
         const ref = event.conversation;
-        if (event.type === "session.ready") { syncing.clear(); versions.clear(); setSubscribed(new Set()); void queries.invalidateQueries({ queryKey: ["conversations"] }); }
+        if (event.type === "session.ready") {
+          syncing.clear(); versions.clear(); setSubscribed(new Set()); void queries.invalidateQueries({ queryKey: ["conversations"] });
+          const seconds = (event.data as { idle_timeout_seconds?: unknown } | null)?.idle_timeout_seconds;
+          if (typeof seconds === "number" && seconds >= 60 && seconds <= 3600) setIdleSeconds(seconds);
+          const send = (type: string, data: unknown) => transport.sendData(type, data);
+          presence.connected(send);
+          return;
+        }
+        if (presence.handle(event.type, event.seq, event.data)) return;
         if (event.type === "permissions.changed") {
           void queries.invalidateQueries({ queryKey: ["channels"] });
           void queries.invalidateQueries({ queryKey: ["thread"] });
@@ -114,13 +129,24 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           if (buffer) { if (buffer.length < 512) buffer.push(event); else transport.resynchronize(); }
           else apply(event);
         }
-      }, next => { setState(next); if (next !== "connected") { setSubscribed(new Set()); setTyping({}); } },
+      }, next => { setState(next); if (next !== "connected") { setSubscribed(new Set()); setTyping({}); presence.disconnected(); } },
     );
   });
   useEffect(() => {
     if (ready && profileId) client.start();
     return () => client.stop();
   }, [client, ready, profileId]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tracker = trackIdle({ timeoutMs: idleSeconds * 1000, onChange: idle => { client.sendData("presence.activity", { idle }); } });
+    idleTracker.current = tracker;
+    client.sendData("presence.activity", { idle: false });
+    return () => { tracker.stop(); idleTracker.current = null; };
+  }, [client, idleSeconds]);
+  useEffect(() => {
+    // A new connection starts active on the server; report this tab's real state.
+    if (state === "connected" && idleTracker.current?.isIdle()) client.sendData("presence.activity", { idle: true });
+  }, [client, state]);
   useEffect(() => {
     if (state !== "authentication_failed") sessionRechecked.current = false;
     else if (!sessionRechecked.current && auth) { sessionRechecked.current = true; void auth.refresh(); }
@@ -132,5 +158,5 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }), 1000);
     return () => clearInterval(timer);
   }, []);
-  return <RealtimeContext.Provider value={{ client, state, subscribed, typing }}>{children}</RealtimeContext.Provider>;
+  return <RealtimeContext.Provider value={{ client, state, subscribed, typing, presence }}>{children}</RealtimeContext.Provider>;
 }

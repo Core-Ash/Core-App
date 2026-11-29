@@ -1,3 +1,4 @@
+import { usePresence } from "@/lib/realtime/use-presence";
 import { useState } from "react";
 import { Plus, Users, X } from "lucide-react";
 import { NavLink, useLocation, useNavigate } from "react-router";
@@ -166,6 +167,7 @@ function ConversationSidebarRow({
     : undefined;
 
   const lastSnippet = conversation.last_message?.body ?? "";
+  const status = usePresence(isDirect ? otherMember?.profile.id : undefined);
 
   const identity = <>
     <div className="dm-sidebar-avatar">
@@ -176,7 +178,7 @@ function ConversationSidebarRow({
           initials: initials ?? "?",
           tone: "slate",
           avatar,
-        }} />
+        }} status={status} />
       ) : (
         <div className="dm-sidebar-group-avatar">
           <Users size={16} aria-hidden="true" />

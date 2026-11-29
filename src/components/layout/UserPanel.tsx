@@ -8,7 +8,7 @@ import { useCurrentUser } from "@/features/community/api/hooks";
 import { useOptionalSettingsModal } from "@/features/settings/settings-context";
 import type { AuthUser } from "@/lib/auth-client";
 import { displayName, publicIdentityLabel } from "@/lib/display-name";
-import { MemberIdentity } from "@/features/community/members/MemberIdentity";
+import { StatusMenu } from "@/features/presence/StatusMenu";
 import type { PublicProfile } from "@/lib/api/types";
 
 export function UserPanel({ onNavigate }: { onNavigate?: () => void }) {
@@ -53,7 +53,7 @@ function UserPanelView({
   return (
     <section className="user-panel" aria-label="Signed-in account">
       <div className="user-panel-profile">
-        {profile ? <MemberIdentity profile={profile} username={false} /> : <><span className="member-avatar">
+        {profile ? <StatusMenu profile={profile} onNavigate={onNavigate} /> : <><span className="member-avatar">
           <UserAvatar user={user} className="profile-avatar" />
         </span>
         <div className="user-panel-name">

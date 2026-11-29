@@ -14,8 +14,10 @@ import { UserActionsMenu } from "@/features/friends/UserActionsMenu";
 import { apiErrorMessage, ApiError } from "@/lib/api/errors";
 import { fullUsername, validUserTag } from "@/lib/display-name";
 import type { PublicProfile } from "@/lib/api/types";
+import { STATUS_LABELS } from "@/components/ui/status-labels";
+import { usePresence, usePresenceAvailable, usePresenceList } from "@/lib/realtime/use-presence";
 
-type Tab = ListKind | "add";
+type Tab = ListKind | "online" | "add";
 export function FriendsPage() {
   const me = useCurrentUser();
   const counts = useFriendCounts();
@@ -33,13 +35,12 @@ export function FriendsPage() {
       {navigation && <button className="icon-button community-menu-toggle" aria-label="Open navigation" onClick={navigation.openNavigation}><Menu size={20} aria-hidden="true" /></button>}
       <h1><Users size={20} aria-hidden="true" />Friends</h1>
       <nav aria-label="Friends filters">
-        <button disabled title="Presence is not available yet">Online</button>
-        {([ ["friends", "All"], ["requests", "Pending"], ["blocked", "Blocked"], ["add", "Add Friend"] ] as const).map(([key, label]) =>
+        {([ ["online", "Online"], ["friends", "All"], ["requests", "Pending"], ["blocked", "Blocked"], ["add", "Add Friend"] ] as const).map(([key, label]) =>
           <button key={key} aria-current={activeTab === key ? "page" : undefined} className={key === "add" ? "friends-add-tab" : ""} onClick={() => selectTab(key)}>{label}{key === "requests" && counts.data && counts.data.incoming + counts.data.outgoing > 0 ? ` (${counts.data.incoming + counts.data.outgoing})` : ""}</button>)}
       </nav>
     </header>
     <div className="friends-workspace">
-      <div className="friends-content">{activeTab === "add" ? <AddFriend /> : <FriendList key={activeTab} kind={activeTab} onAdd={() => selectTab("add")} />}</div>
+      <div className="friends-content">{activeTab === "add" ? <AddFriend /> : <FriendList key={activeTab} kind={activeTab === "online" ? "friends" : activeTab} onlineOnly={activeTab === "online"} onAdd={() => selectTab("add")} />}</div>
       <aside className="friends-activity" aria-label="Friend activity"><h2>Active Now</h2><div className="friends-activity-empty"><h3>It's quiet for now</h3><p>When your friends start playing games or joining activities, you'll see them here.</p></div></aside>
     </div>
   </div>;
@@ -78,7 +79,7 @@ function AddFriend() {
   </section>;
 }
 
-function FriendList({ kind, onAdd }: { kind: ListKind; onAdd: () => void }) {
+function FriendList({ kind, onlineOnly = false, onAdd }: { kind: ListKind; onlineOnly?: boolean; onAdd: () => void }) {
   const [search, setSearch] = useState("");
   const [menuId, setMenuId] = useState<string | null>(null);
   const [params] = useSearchParams();
@@ -86,20 +87,25 @@ function FriendList({ kind, onAdd }: { kind: ListKind; onAdd: () => void }) {
   const counts = useFriendCounts();
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   const unique = [...new Map(items.map((item) => [item.id, item])).values()];
+  const live = usePresenceAvailable();
+  const presence = usePresenceList(kind === "friends" ? unique.map((item) => item.id) : []);
+  // Online = visible online, idle or do not disturb. Invisible friends read as offline.
+  const isOnline = (id: string) => { const status = presence.get(id); return status !== undefined && status !== "offline"; };
   const matching = unique.filter((item) => {
     if (kind !== "friends") return true;
+    if (onlineOnly && !isOnline(item.id)) return false;
     const profile = item as PublicProfile;
     return `${profile.display_name} ${fullUsername(profile)}`.toLowerCase().includes(search.trim().toLowerCase());
   });
-  const label = kind === "friends" ? "All friends" : kind === "blocked" ? "Blocked users" : "Pending requests";
+  const label = onlineOnly ? "Online friends" : kind === "friends" ? "All friends" : kind === "blocked" ? "Blocked users" : "Pending requests";
   if (query.isPending) return <FriendListSkeleton showSearch={kind === "friends"} />;
   if (query.isError && !query.data) return <ApiNotice error={query.error} onRetry={() => void query.refetch()} />;
   const requests = kind === "requests" ? unique as FriendRequest[] : [];
   return <section className="friends-list-section" aria-label={label}>
     {kind === "friends" && <div className="friends-search"><label className="sr-only" htmlFor="friends-search">Search friends</label><Input id="friends-search" autoFocus={params.has("search")} placeholder="Search friends" value={search} onChange={(event) => setSearch(event.target.value)} /><Search size={18} aria-hidden="true" /></div>}
-    <div className="friends-list-heading"><h2>{label} <span>— {counts.data ? (kind === "requests" ? counts.data.incoming + counts.data.outgoing : counts.data[kind]) : `${unique.length}${query.hasNextPage ? "+" : ""}`}</span></h2></div>
+    <div className="friends-list-heading"><h2>{label} <span>— {onlineOnly ? `${unique.filter((item) => isOnline(item.id)).length}${query.hasNextPage ? "+" : ""}` : counts.data ? (kind === "requests" ? counts.data.incoming + counts.data.outgoing : counts.data[kind]) : `${unique.length}${query.hasNextPage ? "+" : ""}`}</span></h2></div>
     {query.error && <ApiNotice error={query.error} onRetry={() => void query.refetch()} />}
-    {!matching.length && <div className="friends-empty"><Users size={32} aria-hidden="true" /><h3>{kind === "friends" ? (search.trim() ? "No matching friends" : "No friends yet") : kind === "requests" ? "You’re all caught up" : "No blocked users"}</h3><p>{kind === "friends" ? (search.trim() ? "Try another display name or complete Core username." : "Add someone using their Core username to get started.") : kind === "requests" ? "Incoming and outgoing friend requests will appear here." : "You can manage blocked accounts here."}</p>{kind === "friends" && !search.trim() && <Button size="sm" onClick={onAdd}>Add Friend</Button>}</div>}
+    {!matching.length && <div className="friends-empty"><Users size={32} aria-hidden="true" /><h3>{onlineOnly && !search.trim() && unique.length ? (live ? "No one's around right now" : "Presence is unavailable") : kind === "friends" ? (search.trim() ? "No matching friends" : "No friends yet") : kind === "requests" ? "You’re all caught up" : "No blocked users"}</h3><p>{onlineOnly && !search.trim() && unique.length ? (live ? "Friends who are online, idle or on Do Not Disturb appear here." : "Live status will appear once the realtime connection is restored.") : kind === "friends" ? (search.trim() ? "Try another display name or complete Core username." : "Add someone using their Core username to get started.") : kind === "requests" ? "Incoming and outgoing friend requests will appear here." : "You can manage blocked accounts here."}</p>{kind === "friends" && !search.trim() && !unique.length && <Button size="sm" onClick={onAdd}>Add Friend</Button>}</div>}
     {kind === "requests" && unique.length > 0 ? <>
       <RequestSection title="Incoming Friend Requests" total={counts.data?.incoming} requests={requests.filter((request) => request.incoming)} />
       <RequestSection title="Outgoing Friend Requests" total={counts.data?.outgoing} requests={requests.filter((request) => !request.incoming)} />
@@ -126,7 +132,7 @@ function FriendRow({ profile, blocked, menuOpen, onMenuChange }: { profile: Publ
 
   return (
     <li className={`friend-row${blocked ? "" : " friend-row-clickable"}`}>
-      <MemberIdentity profile={profile} />
+      {blocked ? <MemberIdentity profile={profile} /> : <FriendIdentity profile={profile} />}
       {blocked ? (
         <div>
           <Button
@@ -146,4 +152,9 @@ function FriendRow({ profile, blocked, menuOpen, onMenuChange }: { profile: Publ
       )}
     </li>
   );
+}
+
+function FriendIdentity({ profile }: { profile: PublicProfile }) {
+  const status = usePresence(profile.id);
+  return <MemberIdentity profile={profile} presence detail={status ? STATUS_LABELS[status] : undefined} />;
 }

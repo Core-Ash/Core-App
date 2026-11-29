@@ -57,19 +57,43 @@
   visibility: visible;
 }
 .status-indicator {
-  display: inline-block;
+  display: inline-flex;
   width: 12px;
   height: 12px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--text-muted);
+  color: var(--presence-offline);
+  transition: color 150ms ease;
 }
-.status-online,
-.status-playing {
-  background: var(--online);
+.status-indicator > svg { display: block; width: 100%; height: 100%; }
+.status-online { color: var(--presence-online); }
+.status-away { color: var(--presence-away); }
+.status-busy { color: var(--presence-busy); }
+.status-offline,
+.status-invisible { color: var(--presence-offline); }
+/* Avatar badge: a ring in the surrounding surface colour separates it from the avatar
+   and fills the shape cut-outs, so the crescent/bar/ring read clearly at small sizes. */
+.presence-avatar {
+  --presence-badge: 10px;
+  --presence-ring: 3px;
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
 }
-.status-offline {
-  background: var(--text-muted);
+.presence-avatar > .presence-badge {
+  position: absolute;
+  right: calc(var(--presence-ring) * -1 + 1px);
+  bottom: calc(var(--presence-ring) * -1 + 1px);
+  box-sizing: content-box;
+  width: var(--presence-badge);
+  height: var(--presence-badge);
+  border: var(--presence-ring) solid var(--presence-surface, var(--sidebar));
+  background: var(--presence-surface, var(--sidebar));
+}
+.presence-avatar-sm { --presence-badge: 8px; --presence-ring: 2px; }
+.presence-avatar-lg { --presence-badge: 16px; --presence-ring: 5px; }
+@media (prefers-reduced-motion: reduce) {
+  .status-indicator { transition: none; }
 }
 .member-avatar {
   position: relative;
@@ -89,11 +113,13 @@
 }
 .member-avatar > .status-indicator {
   position: absolute;
-  right: -1px;
-  bottom: -1px;
-  width: 13px;
-  height: 13px;
-  border: 2px solid #151318;
+  right: -2px;
+  bottom: -2px;
+  box-sizing: content-box;
+  width: 10px;
+  height: 10px;
+  border: 3px solid var(--presence-surface, var(--sidebar));
+  background: var(--presence-surface, var(--sidebar));
 }
 .sample-avatar {
   font-size: 13px;
@@ -551,6 +577,7 @@
   font-size: 11px;
 }
 .user-panel {
+  --presence-surface: var(--background);
   display: flex;
   height: 60px;
   min-width: 0;
@@ -1204,10 +1231,14 @@
   background: radial-gradient(ellipse at top right, var(--primary), transparent 75%), linear-gradient(120deg, var(--primary-subtle), var(--background));
   border-bottom: 1px solid var(--core-divider);
 }
-.member-profile-dialog > .member-profile-avatar {
+.member-profile-dialog > .presence-avatar {
+  --presence-surface: var(--surface-secondary);
   position: absolute;
   top: 52px;
   left: 16px;
+}
+.member-profile-dialog > .presence-avatar > .presence-badge { right: 4px; bottom: 4px; }
+.member-profile-dialog .member-profile-avatar {
   width: 80px;
   height: 80px;
   border: 6px solid var(--surface-secondary);
@@ -3293,3 +3324,66 @@ a.embed-provider:hover, a.embed-author:hover { text-decoration: underline; }
 .embed-audio audio { width: 100%; }
 .embed-media-fallback { color: var(--message-link); font-size: 14px; }
 @media (max-width: 640px) { .embed-suppress { right: 2px; opacity: 1; background: rgb(0 0 0 / 0.5); } .embed-card.has-thumbnail { grid-template-columns: minmax(0, 1fr) 64px; } .embed-thumbnail { width: 64px; height: 64px; } }
+
+/* Current-user status menu */
+.user-panel-trigger {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 4px 6px 4px 2px;
+  text-align: left;
+}
+.user-panel-trigger:hover,
+.user-panel-trigger[data-state="open"] { background: var(--surface-hover); }
+.user-panel-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.user-panel-trigger .user-panel-status { display: block; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.status-menu {
+  --presence-surface: var(--surface-secondary);
+  z-index: 60;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  background: var(--surface-secondary);
+  box-shadow: 0 12px 40px #0006;
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: status-menu-in 120ms ease-out;
+}
+@keyframes status-menu-in { from { opacity: 0; transform: scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .status-menu { animation: none; } }
+.status-menu-header { display: flex; align-items: center; gap: 10px; padding: 8px 8px 10px; }
+.status-menu-header strong { display: block; overflow: hidden; color: var(--foreground); font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.status-menu-header span { display: block; color: var(--muted-foreground); font-size: 12px; }
+.status-menu-separator { height: 1px; margin: 4px 6px; background: var(--border); }
+.status-menu-label { padding: 6px 8px 4px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+.status-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 6px;
+  padding: 7px 8px;
+  color: var(--foreground);
+  font-size: 14px;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+.status-menu-item[data-highlighted] { background: var(--surface-hover); }
+.status-menu-item[data-state="checked"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.status-menu-item[data-state="checked"][data-highlighted] { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+.status-menu-item[data-disabled] { opacity: 0.55; cursor: default; }
+.status-menu-item > .status-indicator { width: 12px; height: 12px; }
+.status-menu-item small { display: block; color: var(--muted-foreground); font-size: 12px; line-height: 1.3; }
+.status-menu-item .status-menu-check { margin-left: auto; color: var(--primary); }
+.status-menu-item-danger { color: var(--destructive); }
+.status-menu-error { padding: 4px 8px; color: var(--destructive); font-size: 12px; }
+.friend-status-text { display: block; color: var(--muted-foreground); font-size: 12px; }
+.friends-page { --presence-surface: var(--friends-surface); }
+.dm-sidebar-avatar { --presence-surface: var(--sidebar); }
+.member-row-offline { opacity: 0.55; transition: opacity 150ms ease; }
+.member-row-offline:hover, .member-row-offline:focus-within { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .member-row-offline { transition: none; } }

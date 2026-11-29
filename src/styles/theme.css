@@ -24,6 +24,10 @@
   --text-muted: #71717c;
   --border: #2b2b32;
   --online: #36c78b;
+  --presence-online: #43b581;
+  --presence-away: #f0b232;
+  --presence-busy: #f04747;
+  --presence-offline: #80848e;
   --warning: #f0b84b;
   --destructive: #ef4444;
   --card-foreground: var(--foreground);
