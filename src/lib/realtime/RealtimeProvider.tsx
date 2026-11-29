@@ -9,6 +9,7 @@ import { RealtimeClient, type RealtimeEvent, type RealtimeState } from "./Realti
 import { RealtimeContext, type TypingUser } from "./context";
 import { applyMessageEvent, historyKey } from "./cache";
 import { PresenceStore } from "./presence";
+import { createMediaRefreshScheduler } from "@/features/media/media-cache";
 import { trackIdle } from "./idle";
 
 const DEFAULT_IDLE_SECONDS = 300;
@@ -26,6 +27,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [presence] = useState(() => new PresenceStore());
   const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS);
   const idleTracker = useRef<{ isIdle: () => boolean } | null>(null);
+  const [mediaRefresh] = useState(() => createMediaRefreshScheduler(queries));
   const [client] = useState(() => {
     const syncing = new Map<string, RealtimeEvent[]>();
     const versions = new Map<string, number>();
@@ -57,7 +59,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           void queries.invalidateQueries({ queryKey: ["thread"] });
           void queries.invalidateQueries({ queryKey: ["conversations"] });
         }
-        if (event.type === "media.updated") void queries.invalidateQueries();
+        if (event.type === "media.updated") mediaRefresh.schedule();
         if (event.type === "notifications.updated") void queries.invalidateQueries({ queryKey: ["mention-notifications"] });
         if (event.type === "conversation.updated") {
           const data = event.data as { id: string; last_message: unknown; last_message_at: string };
@@ -134,8 +136,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     if (ready && profileId) client.start();
-    return () => client.stop();
-  }, [client, ready, profileId]);
+    return () => { client.stop(); mediaRefresh.cancel(); };
+  }, [client, mediaRefresh, ready, profileId]);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const tracker = trackIdle({ timeoutMs: idleSeconds * 1000, onChange: idle => { client.sendData("presence.activity", { idle }); } });

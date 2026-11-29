@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { safeImageUrl } from "@/lib/api/contracts";
 import { ImageCropDialog, type CropMode } from "./ImageCropDialog";
+import { invalidateMediaQueries } from "./media-cache";
 import { uploadMedia, validateFile, type MediaContext, type MediaPurpose } from "./api";
 
 const modes: Partial<Record<MediaPurpose, CropMode>> = { user_avatar: "avatar", user_banner: "server-banner", server_icon: "server-icon", server_banner: "server-banner" };
@@ -35,7 +36,7 @@ export function AssetUpload({ context, purpose, label, currentUrl, fallback, cha
   async function attach(id: string | null) {
     const result = await api.patch<{ url: string | null }>(`/media/assets/${context.id}`, { purpose, media_id: id });
     setOptimistic({ base: currentUrl, value: id ? safeImageUrl(result.url) : null });
-    await queries.invalidateQueries();
+    await invalidateMediaQueries(queries);
   }
   async function run(work: (signal: AbortSignal) => Promise<void>) {
     const abort = new AbortController(); controller.current = abort;

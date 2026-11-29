@@ -25,7 +25,7 @@ function useAttachmentActions(item: MessageAttachment, removal?: AttachmentRemov
     download: () => { setError(null); download(item).catch(() => setError("Download unavailable. Try again.")); },
     remove: removal && data ? async () => {
       setBusy(true); setError(null);
-      try { await data.api.delete(`/media/messages/${removal.kind}/${removal.messageId}/attachments/${item.id}`); await queries?.invalidateQueries(); }
+      try { await data.api.delete(`/media/messages/${removal.kind}/${removal.messageId}/attachments/${item.id}`); await queries?.invalidateQueries({ predicate: (query) => ["messages", "thread-messages", "conversation-messages", "conversations"].includes(String(query.queryKey[0])) }); }
       catch { setError("Could not remove the attachment."); }
       finally { setBusy(false); }
     } : undefined,
