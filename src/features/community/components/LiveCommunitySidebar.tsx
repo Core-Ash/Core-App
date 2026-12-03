@@ -1,7 +1,7 @@
 import { ChannelContextMenu } from "./ChannelContextMenu";
 import { ChannelSettings } from "@/features/community/access/ChannelSettings";
 import { useState, useRef, useMemo } from "react";
-import { CalendarDays, Hash, Plus, Volume2 } from "lucide-react";
+import { BellOff, CalendarDays, Hash, Plus, Volume2 } from "lucide-react";
 import {
   useAutoMarkRead,
   useMarkChannelRead,
@@ -420,7 +420,14 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                             )}
                             <Hash size={18} aria-hidden="true" />
                             <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                            {mentions > 0 && (
+                            {muted && mentions === 0 && (
+                              <BellOff
+                                size={13}
+                                className="ml-auto shrink-0 text-muted-foreground"
+                                aria-label="Muted channel"
+                              />
+                            )}
+                            {mentions > 0 && !muted && (
                               <span
                                 aria-label={`${mentions} unread mentions`}
                                 className="ml-auto flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground"
@@ -588,7 +595,14 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                                   <Hash size={18} aria-hidden="true" />
                                 )}
                                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                                {mentions > 0 && (
+                                {muted && mentions === 0 && (
+                                  <BellOff
+                                    size={13}
+                                    className="ml-auto shrink-0 text-muted-foreground"
+                                    aria-label="Muted channel"
+                                  />
+                                )}
+                                {mentions > 0 && !muted && (
                                   <span
                                     aria-label={`${mentions} unread mentions`}
                                     className="ml-auto flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground"

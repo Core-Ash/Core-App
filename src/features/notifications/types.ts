@@ -77,6 +77,8 @@ export interface ChannelReadState {
   last_read_message_id: string | null;
   last_read_at: string | null;
   is_muted: boolean;
+  is_channel_muted?: boolean;
+  muted_until?: string | null;
 }
 
 export interface ConversationReadState {

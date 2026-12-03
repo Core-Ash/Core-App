@@ -10,6 +10,8 @@ import {
   useCommunitySelection,
 } from "@/features/community/api/use-community-selection";
 import { useReadStates } from "@/features/notifications/api";
+import { resolveServerVisualState } from "@/features/notifications/resolver";
+import type { ChannelReadState } from "@/features/notifications/types";
 import { cn } from "@/lib/utils";
 
 export function LiveNavigationRail() {
@@ -19,16 +21,15 @@ export function LiveNavigationRail() {
   const { pathname } = useLocation();
   const personal = pathname.startsWith("/app/friends") || pathname.startsWith("/app/messages");
 
-  const { serverSummary, unreadDmShortcuts, homeBadgeCount, mutedSet } = useMemo(() => {
+  const { channelsByServer, unreadDmShortcuts, homeBadgeCount, mutedSet } = useMemo(() => {
     const snap = readStates.data;
-    const summary = new Map<string, { hasUnread: boolean; mentions: number }>();
+    const grouped = new Map<string, ChannelReadState[]>();
     const muted = new Set<string>(snap?.muted_communities ?? []);
     if (snap) {
       for (const ch of snap.channels) {
-        const cur = summary.get(ch.community_id) ?? { hasUnread: false, mentions: 0 };
-        if (ch.has_unread && !ch.is_muted) cur.hasUnread = true;
-        cur.mentions += ch.mention_count;
-        summary.set(ch.community_id, cur);
+        const list = grouped.get(ch.community_id);
+        if (list) list.push(ch);
+        else grouped.set(ch.community_id, [ch]);
       }
     }
     // Only genuine unread DM / Group DM conversations produce avatar shortcuts beneath Home.
@@ -44,7 +45,7 @@ export function LiveNavigationRail() {
     // Home icon badge reflects pending incoming friend requests only (no double-counting with DM shortcuts).
     const pendingFriendRequests = Math.max(0, snap?.pending_friend_requests ?? 0);
     return {
-      serverSummary: summary,
+      channelsByServer: grouped,
       unreadDmShortcuts: shortcuts,
       homeBadgeCount: pendingFriendRequests,
       mutedSet: muted,
@@ -135,10 +136,14 @@ export function LiveNavigationRail() {
       <div className="rail-links">
         {communityItems.map((item) => {
           const isActive = !personal && community?.id === item.id;
-          const stats = serverSummary.get(item.id);
           const isMuted = mutedSet.has(item.id);
-          const hasUnread = Boolean(stats?.hasUnread && !isMuted && !isActive);
-          const mentions = stats?.mentions ?? 0;
+          const visual = resolveServerVisualState(
+            channelsByServer.get(item.id) ?? [],
+            isMuted,
+            isActive,
+          );
+          const hasUnread = visual.showUnreadServerPill;
+          const mentions = visual.unreadMentionCount;
           return (
             <Tooltip key={item.id} content={item.name}>
               <div className="relative flex items-center justify-center">
