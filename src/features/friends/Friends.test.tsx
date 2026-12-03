@@ -59,7 +59,7 @@ describe("public identity and friends", () => {
     expect(await screen.findByText("Friend request sent.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Pending/ }));
     expect(await screen.findByRole("button", { name: "Cancel Request" })).toBeInTheDocument();
-    expect(screen.getByText(/Outgoing · Pending/)).toBeInTheDocument();
+    expect(screen.getByText(/^Outgoing Friend Request$/)).toBeInTheDocument();
     expect(fetcher.mock.calls.find((call) => call[1]?.method === "POST")?.[1]?.body).toBe('{"username":"Ash#0007"}');
   });
   it("copies the complete username and reports clipboard failures", async () => {

@@ -1,42 +1,61 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-export function FriendListSkeleton({ count = 6, showSearch = true }: { count?: number; showSearch?: boolean }) {
+export function FriendListSkeleton({
+  count = 6,
+  showSearch = true,
+  variant = "friends",
+}: {
+  count?: number;
+  showSearch?: boolean;
+  variant?: "friends" | "requests";
+}) {
   return (
     <div
       role="status"
-      aria-label="Loading friends…"
+      aria-label={variant === "requests" ? "Loading friend requests…" : "Loading friends…"}
       className="friends-list-section w-full animate-fade-in"
     >
-      <span className="sr-only">Loading friends…</span>
+      <span className="sr-only">
+        {variant === "requests" ? "Loading friend requests…" : "Loading friends…"}
+      </span>
       {showSearch && (
         <div className="friends-search">
-          <Skeleton className="h-9 w-full bg-white/[0.05]" />
+          <Skeleton className="h-[34px] w-full rounded-[5px] bg-white/[0.04]" />
         </div>
       )}
       <div className="friends-list-heading">
         <div className="flex items-center gap-2">
-          <Skeleton variant="text" width={110} height={14} />
-          <Skeleton variant="text" width={32} height={14} />
+          <Skeleton variant="text" width={variant === "requests" ? 150 : 100} height={12} />
+          <Skeleton variant="text" width={24} height={12} />
         </div>
       </div>
-      <div className="space-y-1 mt-2">
+      <div className="mt-1">
         {Array.from({ length: count }).map((_, i) => (
           <div
             key={i}
-            className="flex items-center justify-between px-3 py-2.5 rounded-lg border border-transparent"
+            className={
+              variant === "requests"
+                ? "flex min-h-[68px] items-center justify-between gap-3 border-t border-white/[0.04] last:border-b px-3 py-3"
+                : "flex min-h-[58px] items-center justify-between gap-3 border-t border-white/[0.04] px-2.5 py-2"
+            }
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <Skeleton variant="circular" width={36} height={36} />
+            <div className={variant === "requests" ? "flex items-center gap-3.5 min-w-0" : "flex items-center gap-3 min-w-0"}>
+              <Skeleton variant="circular" width={variant === "requests" ? 40 : 36} height={variant === "requests" ? 40 : 36} />
               <div className="space-y-1.5">
                 <Skeleton
                   variant="text"
                   width={i % 3 === 0 ? 120 : i % 3 === 1 ? 95 : 140}
-                  height={14}
+                  height={variant === "requests" ? 14 : 13}
                 />
-                <Skeleton variant="text" width={60} height={11} className="bg-white/[0.04]" />
+                <Skeleton
+                  variant="text"
+                  width={variant === "requests" ? 180 : 60}
+                  height={11}
+                  className="bg-white/[0.04]"
+                />
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <Skeleton variant="circular" width={32} height={32} className="bg-white/[0.04]" />
               <Skeleton variant="circular" width={32} height={32} className="bg-white/[0.04]" />
             </div>
@@ -216,13 +235,13 @@ export function UserProfileSkeleton() {
       <span className="sr-only">Loading profile…</span>
       {/* Banner */}
       <Skeleton className="h-20 w-full rounded-t-xl bg-white/[0.07]" />
-      
+
       {/* Overlapping Avatar Circle */}
       <div className="px-4 relative pb-4">
         <div className="-mt-10 mb-3 inline-block rounded-full p-1 bg-background">
           <Skeleton variant="circular" width={72} height={72} />
         </div>
-        
+
         {/* Name and Handle */}
         <div className="space-y-1.5 mb-4">
           <Skeleton variant="text" width={130} height={18} className="bg-white/[0.09]" />
