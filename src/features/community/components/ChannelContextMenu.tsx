@@ -3,7 +3,8 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate } from "react-router";
-import { Bell, BellOff, Check, ChevronRight, Copy, Hash, Pencil, RefreshCw, Trash2, Volume2 } from "lucide-react";
+import { Bell, BellOff, Check, CheckCheck, ChevronRight, Copy, Hash, Pencil, RefreshCw, Trash2, Volume2 } from "lucide-react";
+import { useMarkChannelRead } from "@/features/notifications/api";
 import { ApiError, apiErrorMessage } from "@/lib/api/errors";
 import { useAppData } from "@/app/app-data-context";
 import { queryKeys } from "@/features/community/api/hooks";
@@ -20,6 +21,7 @@ export function ChannelContextMenu({ channel, communityId, position, canManage, 
   const { api, ready } = useAppData();
   const queries = useQueryClient();
   const navigate = useNavigate();
+  const markChannelRead = useMarkChannelRead();
   const [action, setAction] = useState<"duplicate" | "delete" | null>(null);
   const [name, setName] = useState(`${channel.name.slice(0, 95)}-copy`);
   const key = ["channel-preferences", channel.id];
@@ -55,6 +57,8 @@ export function ChannelContextMenu({ channel, communityId, position, canManage, 
       className="core-context-menu"
       onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
       onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus?.focus(); }}>
+      <Menu.Item className={item} onSelect={() => { markChannelRead.mutate({ channelId: channel.id, communityId }); onDismiss(); }}><CheckCheck aria-hidden="true" />Mark as Read</Menu.Item>
+      <Menu.Separator className="core-context-menu-separator" />
       {saved?.is_muted ? <Menu.Item className={item} disabled={!saved || mute.isPending} onSelect={(e)=>{e.preventDefault();update(false);}}><Bell aria-hidden="true" />Unmute Channel</Menu.Item> : <Menu.Sub><Menu.SubTrigger className={item} disabled={!saved || mute.isPending}><BellOff aria-hidden="true" /><span className="core-context-menu-label">Mute Channel</span><ChevronRight className="core-context-menu-chevron" aria-hidden="true" /></Menu.SubTrigger><Menu.Portal><Menu.SubContent className={submenu} collisionPadding={8} sideOffset={4}>
         {[[15,"For 15 Minutes"],[60,"For 1 Hour"],[180,"For 3 Hours"],[480,"For 8 Hours"],[1440,"For 24 Hours"],[0,"Until I Turn It Back On"]].map(([minutes,label])=><Menu.Item key={minutes} className={item} onSelect={(e)=>{e.preventDefault();update(true,Number(minutes)||undefined);}}>{label}</Menu.Item>)}
       </Menu.SubContent></Menu.Portal></Menu.Sub>}

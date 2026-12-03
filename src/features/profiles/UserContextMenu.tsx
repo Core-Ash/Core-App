@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Copy, MessageSquare, UserRound, X } from "lucide-react";
+import { Bell, BellOff, CheckCheck, Copy, MessageSquare, UserRound, X } from "lucide-react";
+import { ConversationNotificationDialog } from "@/features/notifications/ConversationNotificationDialog";
+import {
+  useConversationNotificationSettings,
+  useMarkConversationRead,
+  useUpdateConversationNotificationSettings,
+} from "@/features/notifications/api";
 import { UserProfilePopover } from "@/features/profiles/UserProfilePopover";
 import { RelationshipActions } from "@/features/friends/RelationshipActions";
 import { useOpenConversation } from "@/features/conversations/use-open-conversation";
@@ -24,6 +30,7 @@ export function UserContextMenu({
   const trigger = useRef<HTMLElement | null>(null);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [closing, setClosing] = useState(false);
 
@@ -80,9 +87,21 @@ export function UserContextMenu({
               dismiss(false);
               setProfileOpen(true);
             }}
+            onOpenNotifications={() => {
+              dismiss(false);
+              setNotifOpen(true);
+            }}
           />,
           document.body,
         )}
+      {conversationId && (
+        <ConversationNotificationDialog
+          conversationId={conversationId}
+          title={profile.display_name}
+          open={notifOpen}
+          onOpenChange={setNotifOpen}
+        />
+      )}
     </>
   );
 
@@ -103,6 +122,7 @@ function UserContextMenuContent({
   setNotice,
   onDismiss,
   onOpenProfile,
+  onOpenNotifications,
 }: {
   profile: PublicProfile;
   position: { x: number; y: number };
@@ -114,11 +134,15 @@ function UserContextMenuContent({
   setNotice: (notice: string) => void;
   onDismiss: (restoreFocus?: boolean) => void;
   onOpenProfile: () => void;
+  onOpenNotifications: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const me = useCurrentUser();
   const openConversation = useOpenConversation();
   const isSelf = me.data?.id === profile.id;
+  const convNotif = useConversationNotificationSettings(conversationId);
+  const updateConvNotif = useUpdateConversationNotificationSettings(conversationId);
+  const markConvRead = useMarkConversationRead();
 
   useLayoutEffect(() => {
     const element = menu.current;
@@ -241,6 +265,36 @@ function UserContextMenuContent({
           <X size={16} aria-hidden="true" />
           Close DM
         </button>
+      )}
+
+      {conversationId && (
+        <>
+          <div role="separator" />
+          <button
+            role="menuitem"
+            onClick={() => {
+              markConvRead.mutate({ conversationId });
+              onDismiss();
+            }}
+          >
+            <CheckCheck size={16} aria-hidden="true" />
+            Mark as Read
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              updateConvNotif.mutate({ is_muted: !convNotif.data?.is_muted });
+              onDismiss();
+            }}
+          >
+            <BellOff size={16} aria-hidden="true" />
+            {convNotif.data?.is_muted ? "Unmute Conversation" : "Mute Conversation"}
+          </button>
+          <button role="menuitem" onClick={onOpenNotifications}>
+            <Bell size={16} aria-hidden="true" />
+            Notification Settings
+          </button>
+        </>
       )}
 
       {!onCloseConversation && !isSelf && (

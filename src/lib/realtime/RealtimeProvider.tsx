@@ -11,6 +11,20 @@ import { applyMessageEvent, historyKey } from "./cache";
 import { PresenceStore } from "./presence";
 import { createMediaRefreshScheduler } from "@/features/media/media-cache";
 import { trackIdle } from "./idle";
+import { notificationPresentation } from "@/features/presence/notifications";
+import {
+  applyUnreadUpdatedToCache,
+  notificationQueryKeys,
+} from "@/features/notifications/api";
+import { NotificationCoordinator } from "@/features/notifications/coordinator";
+import { presentNotification } from "@/features/notifications/desktop";
+import { registerAudioUnlock } from "@/features/notifications/sound";
+import {
+  DEFAULT_GLOBAL_NOTIFICATION_PREFERENCES,
+  type GlobalNotificationPreferences,
+  type RealtimeNotificationEvent,
+  type UnreadUpdatedEvent,
+} from "@/features/notifications/types";
 
 const DEFAULT_IDLE_SECONDS = 300;
 
@@ -28,6 +42,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [idleSeconds, setIdleSeconds] = useState(DEFAULT_IDLE_SECONDS);
   const idleTracker = useRef<{ isIdle: () => boolean } | null>(null);
   const [mediaRefresh] = useState(() => createMediaRefreshScheduler(queries));
+  const [notifCoordinator] = useState(() => new NotificationCoordinator());
   const [client] = useState(() => {
     const syncing = new Map<string, RealtimeEvent[]>();
     const versions = new Map<string, number>();
@@ -46,7 +61,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       (event, transport) => {
         const ref = event.conversation;
         if (event.type === "session.ready") {
-          syncing.clear(); versions.clear(); setSubscribed(new Set()); void queries.invalidateQueries({ queryKey: ["conversations"] });
+          syncing.clear(); versions.clear(); setSubscribed(new Set());
+          void queries.invalidateQueries({ queryKey: ["conversations"] });
+          void queries.invalidateQueries({ queryKey: notificationQueryKeys.readStates });
+          void queries.invalidateQueries({ queryKey: notificationQueryKeys.globalPreferences });
           const seconds = (event.data as { idle_timeout_seconds?: unknown } | null)?.idle_timeout_seconds;
           if (typeof seconds === "number" && seconds >= 60 && seconds <= 3600) setIdleSeconds(seconds);
           const send = (type: string, data: unknown) => transport.sendData(type, data);
@@ -58,9 +76,71 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           void queries.invalidateQueries({ queryKey: ["channels"] });
           void queries.invalidateQueries({ queryKey: ["thread"] });
           void queries.invalidateQueries({ queryKey: ["conversations"] });
+          void queries.invalidateQueries({ queryKey: notificationQueryKeys.readStates });
         }
         if (event.type === "media.updated") mediaRefresh.schedule();
         if (event.type === "notifications.updated") void queries.invalidateQueries({ queryKey: ["mention-notifications"] });
+        if (event.type === "notification.unread_updated") {
+          const data = event.data as UnreadUpdatedEvent | null;
+          if (data && typeof data.scope_type === "string") {
+            applyUnreadUpdatedToCache(queries, data);
+            if (data.scope_type === "friends") {
+              void queries.invalidateQueries({ queryKey: ["relationships"] });
+            }
+          }
+          return;
+        }
+        if (event.type === "notification.preferences_updated") {
+          const data = event.data as { scope?: string; community_id?: string; channel_id?: string; conversation_id?: string; thread_id?: string; preferences?: GlobalNotificationPreferences } | null;
+          if (data?.scope === "global" && data.preferences) {
+            queries.setQueryData(notificationQueryKeys.globalPreferences, data.preferences);
+          } else {
+            void queries.invalidateQueries({ queryKey: notificationQueryKeys.globalPreferences });
+          }
+          if (data?.community_id) {
+            void queries.invalidateQueries({ queryKey: notificationQueryKeys.serverSettings(data.community_id) });
+            void queries.invalidateQueries({ queryKey: ["channels", data.community_id] });
+          }
+          if (data?.channel_id) {
+            void queries.invalidateQueries({ queryKey: ["channel-preferences", data.channel_id] });
+            void queries.invalidateQueries({ queryKey: ["channels"] });
+          }
+          if (data?.conversation_id) {
+            void queries.invalidateQueries({ queryKey: notificationQueryKeys.conversationSettings(data.conversation_id) });
+          }
+          if (data?.thread_id) {
+            void queries.invalidateQueries({ queryKey: notificationQueryKeys.threadSettings(data.thread_id) });
+          }
+          void queries.invalidateQueries({ queryKey: notificationQueryKeys.readStates });
+          return;
+        }
+        if (event.type === "notification.created") {
+          const data = event.data as RealtimeNotificationEvent | null;
+          if (data && typeof data.id === "string" && typeof data.type === "string") {
+            const prefs =
+              queries.getQueryData<GlobalNotificationPreferences>(
+                notificationQueryKeys.globalPreferences,
+              ) ?? DEFAULT_GLOBAL_NOTIFICATION_PREFERENCES;
+            const myPref =
+              presence.getSelf()?.preference ??
+              queries.getQueryData<{ selected_status?: "online" | "away" | "busy" | "invisible" }>([
+                "me",
+                "status",
+              ])?.selected_status;
+            presentNotification(data, {
+              coordinator: notifCoordinator,
+              preferences: prefs,
+              presenceGate: notificationPresentation(myPref),
+              onNavigate: (path) => {
+                if (typeof window !== "undefined") {
+                  window.history.pushState({}, "", path);
+                  window.dispatchEvent(new PopStateEvent("popstate"));
+                }
+              },
+            });
+          }
+          return;
+        }
         if (event.type === "conversation.updated") {
           const data = event.data as { id: string; last_message: unknown; last_message_at: string };
           try {
@@ -138,6 +218,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     if (ready && profileId) client.start();
     return () => { client.stop(); mediaRefresh.cancel(); };
   }, [client, mediaRefresh, ready, profileId]);
+  useEffect(() => {
+    const cleanupAudio = registerAudioUnlock();
+    return () => {
+      cleanupAudio();
+      notifCoordinator.close();
+    };
+  }, [notifCoordinator]);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const tracker = trackIdle({ timeoutMs: idleSeconds * 1000, onChange: idle => { client.sendData("presence.activity", { idle }); } });

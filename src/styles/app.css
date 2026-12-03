@@ -332,6 +332,50 @@
   border-radius: 0 8px 8px 0;
   background: var(--primary);
 }
+.rail-link.has-unread:not(.is-active)::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  width: 4px;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: var(--foreground);
+  transition: height 160ms ease;
+}
+.rail-link.has-unread:not(.is-active):hover::before {
+  height: 20px;
+}
+.rail-dm-shortcuts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-x: visible;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+.rail-dm-shortcuts::-webkit-scrollbar {
+  display: none;
+}
+.rail-dm-shortcut {
+  border-radius: 9999px;
+  transition: border-radius 180ms ease, background-color 180ms ease;
+}
+.rail-dm-shortcut:hover,
+.rail-dm-shortcut.is-active {
+  border-radius: 16px;
+}
+.rail-separator {
+  width: 32px;
+  height: 2px;
+  flex-shrink: 0;
+  margin: 8px 0 12px;
+  border-radius: 9999px;
+  background: var(--core-divider);
+}
 .rail-add > svg {
   width: 30px;
   height: 30px;

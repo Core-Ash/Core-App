@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { Menu, Search, Users, UserPlus } from "lucide-react";
 import { useOutletContext, useSearchParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiNotice } from "@/components/common/ApiNotice";
@@ -9,11 +10,16 @@ import type { WorkspaceNavigation } from "@/components/layout/AppLayout";
 import { MemberIdentity } from "@/features/community/members/MemberIdentity";
 import { ApplicationProfileState } from "@/features/community/components/ApplicationProfile";
 import { useCurrentUser } from "@/features/community/api/hooks";
+import { conversationQueryKeys } from "@/features/conversations/api";
+import { useOpenConversation } from "@/features/conversations/use-open-conversation";
 import { useFriendAction, useFriendCounts, useFriendList, type FriendRequest, type ListKind } from "@/features/friends/api";
 import { UserActionsMenu } from "@/features/friends/UserActionsMenu";
+import { UserAvatar } from "@/components/common/UserAvatar";
+import { PresenceAvatar } from "@/components/common/PresenceAvatar";
+import { UserContextMenu } from "@/features/profiles/UserContextMenu";
 import { apiErrorMessage, ApiError } from "@/lib/api/errors";
-import { fullUsername, validUserTag } from "@/lib/display-name";
-import type { PublicProfile } from "@/lib/api/types";
+import { displayName, fullUsername, validUserTag } from "@/lib/display-name";
+import type { ConversationSummary, PublicProfile } from "@/lib/api/types";
 import { STATUS_LABELS } from "@/components/ui/status-labels";
 import { usePresence, usePresenceAvailable, usePresenceList } from "@/lib/realtime/use-presence";
 
@@ -128,11 +134,37 @@ function RequestRow({ request }: { request: FriendRequest }) {
 }
 function FriendRow({ profile, blocked, menuOpen, onMenuChange }: { profile: PublicProfile; blocked: boolean; menuOpen: boolean; onMenuChange: (open: boolean) => void }) {
   const mutation = useFriendAction();
+  const queries = useQueryClient();
+  const { openExisting, openDirect, isPending, error } = useOpenConversation();
 
+  function openDm() {
+    if (blocked || isPending) return;
+    const conversations = queries.getQueryData<ConversationSummary[]>(conversationQueryKeys.conversations);
+    const existing = conversations?.find(
+      (conversation) =>
+        conversation.type === "direct" &&
+        conversation.members.some((member) => member.profile.id === profile.id),
+    );
+    if (existing) {
+      openExisting(existing.id);
+      return;
+    }
+    void openDirect(profile.id).catch(() => {});
+  }
 
   return (
-    <li className={`friend-row${blocked ? "" : " friend-row-clickable"}`}>
-      {blocked ? <MemberIdentity profile={profile} /> : <FriendIdentity profile={profile} />}
+    <li
+      className={`friend-row${blocked ? "" : " friend-row-clickable"}`}
+      onClick={blocked ? undefined : openDm}
+    >
+      {blocked ? (
+        <MemberIdentity profile={profile} />
+      ) : (
+        <div className="min-w-0 flex-1">
+          <FriendIdentity profile={profile} onOpenDm={openDm} disabled={isPending} />
+          {error && <p role="alert" className="mt-1 text-xs text-destructive">{apiErrorMessage(error)}</p>}
+        </div>
+      )}
       {blocked ? (
         <div>
           <Button
@@ -146,7 +178,10 @@ function FriendRow({ profile, blocked, menuOpen, onMenuChange }: { profile: Publ
           {mutation.error && <p role="alert">{apiErrorMessage(mutation.error)}</p>}
         </div>
       ) : (
-        <div className="friend-row-actions">
+        <div
+          className="friend-row-actions"
+          onClick={(event) => event.stopPropagation()}
+        >
           <UserActionsMenu profile={profile} open={menuOpen} onOpenChange={onMenuChange} />
         </div>
       )}
@@ -154,7 +189,31 @@ function FriendRow({ profile, blocked, menuOpen, onMenuChange }: { profile: Publ
   );
 }
 
-function FriendIdentity({ profile }: { profile: PublicProfile }) {
+function FriendIdentity({ profile, onOpenDm, disabled }: { profile: PublicProfile; onOpenDm: () => void; disabled?: boolean }) {
   const status = usePresence(profile.id);
-  return <MemberIdentity profile={profile} presence detail={status ? STATUS_LABELS[status] : undefined} />;
+  const name = displayName(profile);
+  const detail = status ? STATUS_LABELS[status] : undefined;
+  return (
+    <UserContextMenu profile={profile}>
+      <button
+        type="button"
+        className="member-identity"
+        title={name}
+        aria-label={`Message ${name}`}
+        disabled={disabled}
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpenDm();
+        }}
+      >
+        <PresenceAvatar userId={profile.id}>
+          <UserAvatar user={{ name, email: "", image: profile.avatar_url }} className="size-9 shrink-0" />
+        </PresenceAvatar>
+        <span className="min-w-0 text-left">
+          <span className="block truncate font-medium">{name}</span>
+          {detail && <span className="block truncate text-xs text-muted-foreground">{detail}</span>}
+        </span>
+      </button>
+    </UserContextMenu>
+  );
 }

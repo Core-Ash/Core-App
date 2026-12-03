@@ -2,6 +2,11 @@ import { ChannelContextMenu } from "./ChannelContextMenu";
 import { ChannelSettings } from "@/features/community/access/ChannelSettings";
 import { useState, useRef, useMemo } from "react";
 import { CalendarDays, Hash, Plus, Volume2 } from "lucide-react";
+import {
+  useAutoMarkRead,
+  useMarkChannelRead,
+  useReadStates,
+} from "@/features/notifications/api";
 import { Link } from "react-router";
 import { ApiNotice } from "@/components/common/ApiNotice";
 import { ChannelSidebarSkeleton } from "@/components/common/skeleton/Skeletons";
@@ -58,6 +63,34 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
   const setPreferences = useSetCommunityPreferences(community?.id);
   const setCategoryCollapse = useSetCategoryCollapse(undefined, community?.id);
   const setCategoryMute = useSetCategoryMute(undefined, community?.id);
+  const readStatesQuery = useReadStates();
+  const markChannelRead = useMarkChannelRead();
+
+  const channelReadMap = useMemo(() => {
+    const map = new Map<string, { hasUnread: boolean; mentions: number; isMuted: boolean }>();
+    for (const st of readStatesQuery.data?.channels ?? []) {
+      map.set(st.channel_id, {
+        hasUnread: st.has_unread,
+        mentions: st.mention_count,
+        isMuted: st.is_muted,
+      });
+    }
+    return map;
+  }, [readStatesQuery.data?.channels]);
+
+  // Automatically mark the actively viewed channel as read when the tab is visible and focused.
+  const activeChannelId = view === "channel" ? channel?.id : undefined;
+  const activeChannelState = activeChannelId ? channelReadMap.get(activeChannelId) : undefined;
+  const needsChannelRead = Boolean(
+    activeChannelId &&
+      community?.id &&
+      (activeChannelState?.hasUnread || (activeChannelState && activeChannelState.mentions > 0)),
+  );
+  useAutoMarkRead(needsChannelRead, () => {
+    if (activeChannelId && community?.id) {
+      markChannelRead.mutate({ channelId: activeChannelId, communityId: community.id });
+    }
+  });
 
   const [channelMenu, setChannelMenu] = useState<{ channel: Channel; position: ContextMenuPosition; trigger: HTMLElement } | null>(null);
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
@@ -360,26 +393,44 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                         dragItem?.id === item.id && "opacity-40",
                       )}
                     >
-                      <Link
-                        to={communityHref(community.id, item.id)}
-                        onClick={onNavigate}
-                        className={cn(
-                          "sidebar-link channel-link",
-                          item.is_muted && "opacity-50",
-                          view === "channel" &&
-                            channel?.id === item.id &&
-                            "is-active",
-                        )}
-                        aria-current={
-                          view === "channel" && channel?.id === item.id
-                            ? "page"
-                            : undefined
-                        }
-                        title={item.name}
-                      >
-                        <Hash size={18} aria-hidden="true" />
-                        <span className="truncate">{item.name}</span>
-                      </Link>
+                      {(() => {
+                        const st = channelReadMap.get(item.id);
+                        const isActive = view === "channel" && channel?.id === item.id;
+                        const muted = Boolean(item.is_muted || st?.isMuted);
+                        const unread = Boolean(st?.hasUnread && !muted && !isActive);
+                        const mentions = st?.mentions ?? 0;
+                        return (
+                          <Link
+                            to={communityHref(community.id, item.id)}
+                            onClick={onNavigate}
+                            className={cn(
+                              "sidebar-link channel-link relative",
+                              muted && "opacity-50",
+                              unread && "font-semibold text-foreground",
+                              isActive && "is-active",
+                            )}
+                            aria-current={isActive ? "page" : undefined}
+                            title={item.name}
+                          >
+                            {unread && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute left-0.5 top-1/2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-foreground"
+                              />
+                            )}
+                            <Hash size={18} aria-hidden="true" />
+                            <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                            {mentions > 0 && (
+                              <span
+                                aria-label={`${mentions} unread mentions`}
+                                className="ml-auto flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground"
+                              >
+                                {mentions > 99 ? "99+" : mentions}
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })()}
                     </div>
                   ))}
                 </nav>
@@ -506,30 +557,48 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                             dragItem?.id === item.id && "opacity-40",
                           )}
                         >
-                          <Link
-                            to={communityHref(community.id, item.id)}
-                            onClick={onNavigate}
-                            className={cn(
-                              "sidebar-link channel-link",
-                          item.is_muted && "opacity-50",
-                              view === "channel" &&
-                                channel?.id === item.id &&
-                                "is-active",
-                            )}
-                            aria-current={
-                              view === "channel" && channel?.id === item.id
-                                ? "page"
-                                : undefined
-                            }
-                            title={item.name}
-                          >
-                            {item.kind === "voice" ? (
-                              <Volume2 size={18} aria-hidden="true" />
-                            ) : (
-                              <Hash size={18} aria-hidden="true" />
-                            )}
-                            <span className="truncate">{item.name}</span>
-                          </Link>
+                          {(() => {
+                            const st = channelReadMap.get(item.id);
+                            const isActive = view === "channel" && channel?.id === item.id;
+                            const muted = Boolean(item.is_muted || st?.isMuted);
+                            const unread = Boolean(st?.hasUnread && !muted && !isActive);
+                            const mentions = st?.mentions ?? 0;
+                            return (
+                              <Link
+                                to={communityHref(community.id, item.id)}
+                                onClick={onNavigate}
+                                className={cn(
+                                  "sidebar-link channel-link relative",
+                                  muted && "opacity-50",
+                                  unread && "font-semibold text-foreground",
+                                  isActive && "is-active",
+                                )}
+                                aria-current={isActive ? "page" : undefined}
+                                title={item.name}
+                              >
+                                {unread && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute left-0.5 top-1/2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-foreground"
+                                  />
+                                )}
+                                {item.kind === "voice" ? (
+                                  <Volume2 size={18} aria-hidden="true" />
+                                ) : (
+                                  <Hash size={18} aria-hidden="true" />
+                                )}
+                                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                                {mentions > 0 && (
+                                  <span
+                                    aria-label={`${mentions} unread mentions`}
+                                    className="ml-auto flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground"
+                                  >
+                                    {mentions > 99 ? "99+" : mentions}
+                                  </span>
+                                )}
+                              </Link>
+                            );
+                          })()}
                         </div>
                       ))}
                     </nav>

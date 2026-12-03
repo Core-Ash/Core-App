@@ -18,6 +18,17 @@ import {
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { ApiNotice } from "@/components/common/ApiNotice";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import {
+  useGlobalNotificationPreferences,
+  useUpdateGlobalNotificationPreferences,
+} from "@/features/notifications/api";
+import { playNotificationSound } from "@/features/notifications/sound";
+import {
+  DEFAULT_GLOBAL_NOTIFICATION_PREFERENCES,
+  type ScopedNotificationMode,
+} from "@/features/notifications/types";
+import { useOwnStatus } from "@/features/presence/api";
 import { useAuth } from "@/features/auth/auth-context";
 import { LogoutButton } from "@/features/auth/LogoutButton";
 import { useOptionalAppData } from "@/app/app-data-context";
@@ -739,6 +750,11 @@ function FriendRequestsSection() {
 }
 
 function NotificationsSection() {
+  const prefsQuery = useGlobalNotificationPreferences();
+  const updatePrefs = useUpdateGlobalNotificationPreferences();
+  const ownStatus = useOwnStatus();
+  const prefs = prefsQuery.data ?? DEFAULT_GLOBAL_NOTIFICATION_PREFERENCES;
+
   const [permission, setPermission] = useState<string>(() => {
     if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
     return Notification.permission;
@@ -755,6 +771,9 @@ function NotificationsSection() {
       setPermission(result);
       if (result === "granted") {
         setFeedback("Browser desktop notification permission granted.");
+        if (!prefs.desktop_enabled) {
+          updatePrefs.mutate({ desktop_enabled: true });
+        }
       } else if (result === "denied") {
         setFeedback("Browser notifications are blocked in your browser settings.");
       }
@@ -763,29 +782,81 @@ function NotificationsSection() {
     }
   }
 
+  function handleDesktopToggle(checked: boolean) {
+    if (checked && permission === "default") {
+      void requestBrowserPermission();
+    }
+    updatePrefs.mutate({ desktop_enabled: checked });
+  }
+
+  function handleTestSound() {
+    const played = playNotificationSound("mention", { force: true });
+    setFeedback(
+      played
+        ? "Played Core notification sound."
+        : "Browser audio playback is unavailable in this environment.",
+    );
+  }
+
+  function handleTestDesktop() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setFeedback("This browser does not support desktop notifications.");
+      return;
+    }
+    if (Notification.permission !== "granted") {
+      setFeedback("Grant browser notification permission first to test desktop popups.");
+      return;
+    }
+    try {
+      new Notification("Core — Test Notification", {
+        body:
+          prefs.message_previews_enabled && !prefs.hide_message_contents
+            ? "Desktop notifications are working for open Core tabs."
+            : "You have a new notification.",
+        silent: true,
+      });
+      setFeedback("Sent a test desktop notification.");
+    } catch {
+      setFeedback("Could not display a test desktop notification.");
+    }
+  }
+
   return (
     <div className="settings-section-stack">
-      <section className="settings-group" aria-label="Notification status">
+      <section className="settings-group" aria-label="Desktop notifications">
         <h3 className="settings-group-title">Desktop Notifications</h3>
         <p className="settings-description">
-          Real-time push notifications and notification sounds require live event delivery and are not connected yet.
-        </p>
-        <p className="settings-description">
-          While your status is Do Not Disturb, desktop notification popups and notification sounds are suppressed.
-          Messages, unread counts and mentions still arrive normally.
+          Receive real-time alerts for direct messages, mentions, replies, threads, and friend
+          requests while Core is open (active or background tab). True closed-browser push
+          notifications require a Web Push service worker and are not enabled yet.
         </p>
 
-        <div className="settings-disabled-list">
-          <div className="settings-disabled-row">
+        <div className="mt-4 space-y-3">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card/50 p-3">
             <div>
-              <strong>Browser Permission Status</strong>
-              <p>
+              <p className="text-sm font-medium">Enable Desktop Notifications</p>
+              <p className="text-xs text-muted-foreground">
+                Show browser notification popups for eligible incoming events.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.desktop_enabled}
+              disabled={updatePrefs.isPending}
+              aria-label="Enable Desktop Notifications"
+              onCheckedChange={handleDesktopToggle}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card/50 p-3">
+            <div>
+              <p className="text-sm font-medium">Browser Permission Status</p>
+              <p className="text-xs text-muted-foreground">
                 {permission === "unsupported"
-                  ? "This browser does not support desktop notifications."
+                  ? "This browser does not support the Notification API."
                   : permission === "granted"
                     ? "Desktop notification permission is granted for this origin."
                     : permission === "denied"
-                      ? "Desktop notifications are blocked by your browser settings."
+                      ? "Desktop notifications are blocked in your browser or OS settings."
                       : "Permission has not been requested yet."}
               </p>
             </div>
@@ -803,16 +874,203 @@ function NotificationsSection() {
             )}
           </div>
 
-          <div className="settings-disabled-row">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card/50 p-3">
             <div>
-              <strong>Message & Friend Request Alerts</strong>
-              <p>Server-pushed notification events and notification sounds are unavailable.</p>
+              <p className="text-sm font-medium">Default Server Notification Mode</p>
+              <p className="text-xs text-muted-foreground">
+                Applies to servers that do not have a custom notification override.
+              </p>
             </div>
-            <span className="settings-badge-unavailable">Unavailable</span>
+            <select
+              aria-label="Default Server Notification Mode"
+              className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+              value={prefs.default_server_notification_mode}
+              disabled={updatePrefs.isPending}
+              onChange={(e) =>
+                updatePrefs.mutate({
+                  default_server_notification_mode: e.target.value as ScopedNotificationMode,
+                })
+              }
+            >
+              <option value="all">All Messages</option>
+              <option value="mentions">Only @mentions</option>
+              <option value="nothing">Nothing</option>
+            </select>
           </div>
         </div>
+      </section>
+
+      <section className="settings-group" aria-label="Notification sounds">
+        <h3 className="settings-group-title">Sounds</h3>
+        <div className="mt-3 space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Enable Notification Sounds</p>
+              <p className="text-xs text-muted-foreground">
+                Master toggle for all Core notification audio alerts.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.sounds_enabled}
+              disabled={updatePrefs.isPending}
+              aria-label="Enable Notification Sounds"
+              onCheckedChange={(checked) => updatePrefs.mutate({ sounds_enabled: checked })}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Direct Message Sounds</p>
+              <p className="text-xs text-muted-foreground">
+                Play a chime for incoming direct and group messages.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.dm_sounds_enabled}
+              disabled={updatePrefs.isPending || !prefs.sounds_enabled}
+              aria-label="Direct Message Sounds"
+              onCheckedChange={(checked) => updatePrefs.mutate({ dm_sounds_enabled: checked })}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Mention &amp; Reply Sounds</p>
+              <p className="text-xs text-muted-foreground">
+                Play a distinct ping when you are mentioned or replied to.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.mention_sounds_enabled}
+              disabled={updatePrefs.isPending || !prefs.sounds_enabled}
+              aria-label="Mention and Reply Sounds"
+              onCheckedChange={(checked) =>
+                updatePrefs.mutate({ mention_sounds_enabled: checked })
+              }
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Friend Request Notifications</p>
+              <p className="text-xs text-muted-foreground">
+                Notify when someone sends or accepts a friend request.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.friend_request_enabled}
+              disabled={updatePrefs.isPending}
+              aria-label="Friend Request Notifications"
+              onCheckedChange={(checked) =>
+                updatePrefs.mutate({ friend_request_enabled: checked })
+              }
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button type="button" variant="outline" size="sm" onClick={handleTestSound}>
+              Test Notification Sound
+            </Button>
+            {permission === "granted" && (
+              <Button type="button" variant="outline" size="sm" onClick={handleTestDesktop}>
+                Test Desktop Popup
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-group" aria-label="Privacy and focus behavior">
+        <h3 className="settings-group-title">Privacy &amp; Focus</h3>
+        <div className="mt-3 space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Show Message Previews</p>
+              <p className="text-xs text-muted-foreground">
+                Include message snippets inside desktop notification popups.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.message_previews_enabled}
+              disabled={updatePrefs.isPending}
+              aria-label="Show Message Previews"
+              onCheckedChange={(checked) =>
+                updatePrefs.mutate({ message_previews_enabled: checked })
+              }
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Hide Message Contents (Privacy Mode)</p>
+              <p className="text-xs text-muted-foreground">
+                Show generic alerts without exposing sender text in desktop notifications.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.hide_message_contents}
+              disabled={updatePrefs.isPending}
+              aria-label="Hide Message Contents"
+              onCheckedChange={(checked) =>
+                updatePrefs.mutate({ hide_message_contents: checked })
+              }
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Suppress While Do Not Disturb Is Active</p>
+              <p className="text-xs text-muted-foreground">
+                {ownStatus.preference === "busy"
+                  ? "Do Not Disturb is currently active: popups and sounds are suppressed while unread counts continue updating."
+                  : "Suppress desktop popups and sounds whenever your status is set to Busy / Do Not Disturb."}
+              </p>
+            </div>
+            <Switch
+              checked={prefs.suppress_in_dnd}
+              disabled={updatePrefs.isPending}
+              aria-label="Suppress While Do Not Disturb Is Active"
+              onCheckedChange={(checked) => updatePrefs.mutate({ suppress_in_dnd: checked })}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Suppress Alerts for Active Conversation</p>
+              <p className="text-xs text-muted-foreground">
+                Do not show popups for the channel or DM you are actively reading.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.suppress_active_conversation}
+              disabled={updatePrefs.isPending}
+              aria-label="Suppress Alerts for Active Conversation"
+              onCheckedChange={(checked) =>
+                updatePrefs.mutate({ suppress_active_conversation: checked })
+              }
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Suppress Desktop Alerts While Core Is Focused</p>
+              <p className="text-xs text-muted-foreground">
+                Only show desktop popups when Core is in the background or unfocused.
+              </p>
+            </div>
+            <Switch
+              checked={prefs.suppress_when_focused}
+              disabled={updatePrefs.isPending}
+              aria-label="Suppress Desktop Alerts While Core Is Focused"
+              onCheckedChange={(checked) =>
+                updatePrefs.mutate({ suppress_when_focused: checked })
+              }
+            />
+          </div>
+        </div>
+
         {feedback && (
-          <p role="status" className="mt-2 text-xs text-muted-foreground">
+          <p role="status" className="mt-3 text-xs text-muted-foreground">
             {feedback}
           </p>
         )}

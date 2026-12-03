@@ -26,8 +26,8 @@ function setup({ privileged = true, copy = vi.fn(async () => {}) } = {}) {
 describe("server dropdown", () => {
   it("contains exactly the requested order, a separator, and no community switcher", () => {
     const { open } = setup(); open();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Invite People", "Server Settings", "Create Channel", "Create Event", "Copy Server ID"]);
-    expect(screen.getByRole("separator")).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Invite People", "Server Settings", "Create Channel", "Create Event", "Notification Settings", "Mute Server", "Mark as Read", "Copy Server ID"]);
+    expect(screen.getAllByRole("separator").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("Your communities")).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Leave Server" })).not.toBeInTheDocument();
   });
@@ -91,6 +91,6 @@ describe("server dropdown", () => {
   it("hides operations not permitted by the backend", () => {
     access.invite = false; access.event = false;
     const { open } = setup({ privileged: false }); open();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Server Settings", "Copy Server ID"]);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Server Settings", "Notification Settings", "Mute Server", "Mark as Read", "Copy Server ID"]);
   });
 });

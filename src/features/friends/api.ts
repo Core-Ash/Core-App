@@ -4,6 +4,7 @@ import { parseList, parseProfile, parsePublicProfile, record, timestamp, uuid } 
 import { ApiError } from "@/lib/api/errors";
 import type { PublicProfile } from "@/lib/api/types";
 import { queryKeys, useCurrentUser } from "@/features/community/api/hooks";
+import { notificationQueryKeys } from "@/features/notifications/api";
 
 export interface FriendRequest { id: string; incoming: boolean; created_at: string; profile: PublicProfile }
 export type ListKind = "friends" | "requests" | "blocked";
@@ -101,8 +102,9 @@ export function useFriendAction() {
           return { ...previous, pages };
         });
       }
-      // Refresh cached inactive tabs as well as counts and open profile actions.
+      // Refresh cached inactive tabs as well as counts, Home badge, and open profile actions.
       await queries.invalidateQueries({ queryKey: ["relationships"], refetchType: "all" });
+      await queries.invalidateQueries({ queryKey: notificationQueryKeys.readStates });
     },
     onError: () => queries.invalidateQueries({ queryKey: ["relationships"] }),
   });
