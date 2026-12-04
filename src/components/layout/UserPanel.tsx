@@ -1,4 +1,4 @@
-import { Headphones, Mic, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import { Link } from "react-router";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -9,6 +9,8 @@ import { useOptionalSettingsModal } from "@/features/settings/settings-context";
 import type { AuthUser } from "@/lib/auth-client";
 import { displayName, publicIdentityLabel } from "@/lib/display-name";
 import { StatusMenu } from "@/features/presence/StatusMenu";
+import { VoiceControls } from "@/features/voice/components/VoiceControls";
+import { VoiceConnectionPanel } from "@/features/voice/components/VoiceConnectionPanel";
 import type { PublicProfile } from "@/lib/api/types";
 
 export function UserPanel({ onNavigate }: { onNavigate?: () => void }) {
@@ -51,6 +53,8 @@ function UserPanelView({
 }) {
   const settingsModal = useOptionalSettingsModal();
   return (
+    <>
+    <VoiceConnectionPanel />
     <section className="user-panel" aria-label="Signed-in account">
       <div className="user-panel-profile">
         {profile ? <StatusMenu profile={profile} onNavigate={onNavigate} /> : <><span className="member-avatar">
@@ -60,24 +64,7 @@ function UserPanelView({
           <p title={user.name}>{user.name || "Core member"}</p>
         </div></>}
         <div className="user-controls">
-          <Tooltip content="Microphone unavailable · voice is not connected">
-            <button
-              className="icon-button"
-              disabled
-              aria-label="Microphone unavailable — voice is not connected"
-            >
-              <Mic size={21} aria-hidden="true" />
-            </button>
-          </Tooltip>
-          <Tooltip content="Deafen unavailable · voice is not connected">
-            <button
-              className="icon-button"
-              disabled
-              aria-label="Deafen unavailable — voice is not connected"
-            >
-              <Headphones size={22} aria-hidden="true" />
-            </button>
-          </Tooltip>
+          <VoiceControls />
           <Tooltip content="Account settings and sign out">
             {settingsModal ? (
               <button
@@ -108,5 +95,6 @@ function UserPanelView({
         </div>
       </div>
     </section>
+    </>
   );
 }

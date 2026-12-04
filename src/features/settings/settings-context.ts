@@ -41,6 +41,8 @@ export interface AppPreferences {
   inputVolume: number;
   outputVolume: number;
   inputMode: InputMode;
+  /** KeyboardEvent.code for focused-app push-to-talk. */
+  pushToTalkKey: string;
 }
 
 export const PREFERENCES_STORAGE_KEY = "core.preferences.v1";
@@ -56,6 +58,7 @@ export const defaultPreferences: AppPreferences = {
   inputVolume: 100,
   outputVolume: 100,
   inputMode: "voice-activity",
+  pushToTalkKey: "Backquote",
 };
 
 export function sanitizePreferences(raw: unknown): AppPreferences {
@@ -99,6 +102,10 @@ export function sanitizePreferences(raw: unknown): AppPreferences {
       data.inputMode === "voice-activity" || data.inputMode === "push-to-talk"
         ? data.inputMode
         : defaultPreferences.inputMode,
+    pushToTalkKey:
+      typeof data.pushToTalkKey === "string" && /^[A-Za-z0-9]{1,24}$/.test(data.pushToTalkKey)
+        ? data.pushToTalkKey
+        : defaultPreferences.pushToTalkKey,
   };
 }
 

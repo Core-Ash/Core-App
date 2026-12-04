@@ -1,4 +1,5 @@
 import { ChannelContextMenu } from "./ChannelContextMenu";
+import { VoiceChannelRow } from "@/features/voice/components/VoiceChannelRow";
 import { ChannelSettings } from "@/features/community/access/ChannelSettings";
 import { useState, useRef, useMemo } from "react";
 import { BellOff, CalendarDays, Hash, Plus, Volume2 } from "lucide-react";
@@ -267,9 +268,11 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
       <div
         className="sidebar-scroll relative"
         onContextMenu={(e) => {
-          const link = (e.target as HTMLElement).closest<HTMLAnchorElement>(".channel-link");
+          const link = (e.target as HTMLElement).closest<HTMLElement>(".channel-link");
           if (link) {
-            const id = new URL(link.href).searchParams.get("channel");
+            const id =
+              link.dataset.channelId ??
+              (link instanceof HTMLAnchorElement ? new URL(link.href).searchParams.get("channel") : null);
             const selected = channelItems.find((item) => item.id === id);
             if (selected) {
               e.preventDefault(); e.stopPropagation();
@@ -565,6 +568,16 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                           )}
                         >
                           {(() => {
+                            if (item.kind === "voice") {
+                              return (
+                                <VoiceChannelRow
+                                  channel={item}
+                                  communityId={community.id}
+                                  communityName={community.name}
+                                  onNavigate={onNavigate}
+                                />
+                              );
+                            }
                             const st = channelReadMap.get(item.id);
                             const isActive = view === "channel" && channel?.id === item.id;
                             const muted = Boolean(item.is_muted || st?.isMuted);
@@ -589,11 +602,7 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                                     className="absolute left-0.5 top-1/2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-foreground"
                                   />
                                 )}
-                                {item.kind === "voice" ? (
-                                  <Volume2 size={18} aria-hidden="true" />
-                                ) : (
-                                  <Hash size={18} aria-hidden="true" />
-                                )}
+                                <Hash size={18} aria-hidden="true" />
                                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
                                 {muted && mentions === 0 && (
                                   <BellOff
@@ -627,22 +636,13 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                 {uncategorizedVoiceChannels.length > 0 ? (
                   <nav aria-label="Voice channels">
                     {uncategorizedVoiceChannels.map((item) => (
-                      <Link
+                      <VoiceChannelRow
                         key={item.id}
-                        to={communityHref(community.id, item.id)}
-                        onClick={onNavigate}
-                        className={cn(
-                          "sidebar-link channel-link",
-                          item.is_muted && "opacity-50",
-                          view === "channel" &&
-                            channel?.id === item.id &&
-                            "is-active",
-                        )}
-                        title={item.name}
-                      >
-                        <Volume2 size={18} aria-hidden="true" />
-                        <span className="truncate">{item.name}</span>
-                      </Link>
+                        channel={item}
+                        communityId={community.id}
+                        communityName={community.name}
+                        onNavigate={onNavigate}
+                      />
                     ))}
                   </nav>
                 ) : (

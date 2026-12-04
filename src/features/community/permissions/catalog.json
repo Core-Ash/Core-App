@@ -568,7 +568,7 @@
       "voice",
       "category"
     ],
-    "status": "unsupported",
+    "status": "enforced",
     "overwrite": true,
     "dependencies": [
       "channels.view"
@@ -585,7 +585,7 @@
       "voice",
       "category"
     ],
-    "status": "unsupported",
+    "status": "enforced",
     "overwrite": true,
     "dependencies": [
       "channels.view",
@@ -693,7 +693,7 @@
       "voice",
       "category"
     ],
-    "status": "unsupported",
+    "status": "enforced",
     "overwrite": true,
     "dependencies": [
       "channels.view",
@@ -711,7 +711,7 @@
       "voice",
       "category"
     ],
-    "status": "unsupported",
+    "status": "enforced",
     "overwrite": true,
     "dependencies": [
       "channels.view",

@@ -5,6 +5,7 @@ import { Outlet, useLocation, useNavigate } from "react-router";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { NavigationRail } from "@/components/layout/NavigationRail";
 import { PreferencesProvider } from "@/features/settings/preferences";
+import { VoiceProvider } from "@/features/voice/VoiceProvider";
 import { SettingsModal } from "@/features/settings/SettingsPage";
 import {
   SettingsModalContext,
@@ -62,6 +63,7 @@ export function AppLayout() {
 
   return (
     <PreferencesProvider>
+      <VoiceProvider>
       <SettingsModalContext.Provider
         value={{
           open: modalOpen,
@@ -128,6 +130,7 @@ export function AppLayout() {
           />
         </div>
       </SettingsModalContext.Provider>
+      </VoiceProvider>
     </PreferencesProvider>
   );
 }

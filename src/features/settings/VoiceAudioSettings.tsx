@@ -2,6 +2,16 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Headphones, Mic, MicOff, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePreferences } from "@/features/settings/settings-context";
+import { supportsAudioOutputSelection } from "livekit-client";
+
+const outputSelectable = typeof window !== "undefined" && supportsAudioOutputSelection();
+
+function keyLabel(code: string) {
+  if (code.startsWith("Key")) return code.slice(3);
+  if (code.startsWith("Digit")) return code.slice(5);
+  if (code === "Backquote") return "`";
+  return code.replace(/(Left|Right)$/, " $1");
+}
 
 interface DeviceItem {
   value: string;
@@ -16,6 +26,7 @@ export function VoiceAudioSettings() {
   const [testing, setTesting] = useState(false);
   const [level, setLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
+  const [recordingKey, setRecordingKey] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -158,15 +169,15 @@ export function VoiceAudioSettings() {
 
   return (
     <div className="settings-section-stack">
-      <div className="settings-callout">
-        <Headphones size={18} aria-hidden="true" />
-        <div>
-          <strong>Voice connections aren’t available yet</strong>
-          <p>
-            Voice channels and live calls are not connected to the backend yet. You can configure your local device preferences and test your microphone locally in your browser.
-          </p>
+      {!outputSelectable && (
+        <div className="settings-callout">
+          <Headphones size={18} aria-hidden="true" />
+          <div>
+            <strong>Output device selection isn’t supported in this browser</strong>
+            <p>Voice audio plays through your system’s default output. Chromium-based browsers support choosing a device.</p>
+          </div>
         </div>
-      </div>
+      )}
 
       <section className="settings-group" aria-labelledby={`${id}-devices`}>
         <h3 id={`${id}-devices`} className="settings-group-title">Voice Settings</h3>
@@ -191,6 +202,7 @@ export function VoiceAudioSettings() {
             <select
               id={`${id}-output-device`}
               className="settings-select"
+              disabled={!outputSelectable}
               value={activeOutput}
               onChange={(event) => updatePreferences({ outputDeviceId: event.target.value })}
             >
@@ -289,7 +301,7 @@ export function VoiceAudioSettings() {
       <section className="settings-group" aria-labelledby={`${id}-input-mode`}>
         <h3 id={`${id}-input-mode`} className="settings-group-title">Input Mode</h3>
         <p className="settings-description">
-          Saved locally for your browser and ready for when live voice channels are enabled.
+          Applies immediately, including during a call. Saved locally for this browser.
         </p>
         <div className="settings-choice-grid" role="radiogroup" aria-labelledby={`${id}-input-mode`}>
           <button
@@ -319,41 +331,44 @@ export function VoiceAudioSettings() {
             </div>
           </button>
         </div>
+        {preferences.inputMode === "push-to-talk" && (
+          <div className="settings-field mt-3">
+            <span className="settings-label" id={`${id}-ptt-label`}>Push to Talk Keybind</span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-describedby={`${id}-ptt-help`}
+                aria-labelledby={`${id}-ptt-label`}
+                onClick={() => setRecordingKey(true)}
+                onKeyDown={(event) => {
+                  if (!recordingKey) return;
+                  event.preventDefault();
+                  if (event.code !== "Escape" && /^[A-Za-z0-9]{1,24}$/.test(event.code)) {
+                    updatePreferences({ pushToTalkKey: event.code });
+                  }
+                  setRecordingKey(false);
+                }}
+                onBlur={() => setRecordingKey(false)}
+              >
+                {recordingKey ? "Press a key…" : keyLabel(preferences.pushToTalkKey)}
+              </Button>
+            </div>
+            <p id={`${id}-ptt-help`} className="settings-description">
+              Works while Core is the focused tab and you aren’t typing in a text field. System-wide push to talk would require a desktop app.
+            </p>
+          </div>
+        )}
       </section>
 
       <hr className="settings-divider" />
 
       <section className="settings-group" aria-labelledby={`${id}-processing`}>
-        <div className="flex items-center justify-between gap-2">
-          <h3 id={`${id}-processing`} className="settings-group-title">Audio Processing</h3>
-          <span className="settings-badge-unavailable">Unavailable</span>
-        </div>
+        <h3 id={`${id}-processing`} className="settings-group-title">Audio Processing</h3>
         <p className="settings-description">
-          Advanced voice processing requires the live voice engine and is not available yet.
+          Your browser’s built-in WebRTC processing is always on during voice calls: echo cancellation, noise suppression and automatic gain control. Silence is not transmitted.
         </p>
-        <div className="settings-disabled-list">
-          <div className="settings-disabled-row">
-            <div>
-              <strong>Echo Cancellation</strong>
-              <p>Prevents your microphone from picking up speaker output during voice calls.</p>
-            </div>
-            <span className="settings-badge-unavailable">Unavailable</span>
-          </div>
-          <div className="settings-disabled-row">
-            <div>
-              <strong>Noise Suppression</strong>
-              <p>Filters background fan and keyboard noise from your voice stream.</p>
-            </div>
-            <span className="settings-badge-unavailable">Unavailable</span>
-          </div>
-          <div className="settings-disabled-row">
-            <div>
-              <strong>Automatic Gain Control</strong>
-              <p>Automatically balances your microphone volume level during calls.</p>
-            </div>
-            <span className="settings-badge-unavailable">Unavailable</span>
-          </div>
-        </div>
       </section>
     </div>
   );

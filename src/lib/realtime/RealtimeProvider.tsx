@@ -19,6 +19,8 @@ import {
 import { NotificationCoordinator } from "@/features/notifications/coordinator";
 import { presentNotification } from "@/features/notifications/desktop";
 import { registerAudioUnlock } from "@/features/notifications/sound";
+import { applyChannelSnapshot, parseChannelSnapshot, voiceQueryKey } from "@/features/voice/api";
+import type { CommunityVoiceStates } from "@/features/voice/types";
 import {
   DEFAULT_GLOBAL_NOTIFICATION_PREFERENCES,
   type GlobalNotificationPreferences,
@@ -65,6 +67,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           void queries.invalidateQueries({ queryKey: ["conversations"] });
           void queries.invalidateQueries({ queryKey: notificationQueryKeys.readStates });
           void queries.invalidateQueries({ queryKey: notificationQueryKeys.globalPreferences });
+          // Voice presence may have changed while disconnected.
+          void queries.invalidateQueries({ queryKey: ["voice-states"] });
           const seconds = (event.data as { idle_timeout_seconds?: unknown } | null)?.idle_timeout_seconds;
           if (typeof seconds === "number" && seconds >= 60 && seconds <= 3600) setIdleSeconds(seconds);
           const send = (type: string, data: unknown) => transport.sendData(type, data);
@@ -72,7 +76,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (presence.handle(event.type, event.seq, event.data)) return;
+        if (event.type === "voice.channel_updated") {
+          const data = event.data as { community_id?: unknown } | null;
+          const snapshot = parseChannelSnapshot(event.data);
+          if (snapshot && typeof data?.community_id === "string") {
+            queries.setQueryData<CommunityVoiceStates>(voiceQueryKey(data.community_id), (old) => applyChannelSnapshot(old, snapshot));
+          }
+          return;
+        }
         if (event.type === "permissions.changed") {
+          void queries.invalidateQueries({ queryKey: ["voice-states"] });
           void queries.invalidateQueries({ queryKey: ["channels"] });
           void queries.invalidateQueries({ queryKey: ["thread"] });
           void queries.invalidateQueries({ queryKey: ["conversations"] });
