@@ -83,10 +83,18 @@ export function VoiceAudioSettings() {
     };
   }, [refreshDevices]);
 
+  const gainRef = useRef<GainNode | null>(null);
+  const playbackRef = useRef<HTMLAudioElement | null>(null);
+
   function stopMicTest() {
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
+    }
+    if (playbackRef.current) {
+      playbackRef.current.pause();
+      playbackRef.current.srcObject = null;
+      playbackRef.current = null;
     }
     if (streamRef.current) {
       for (const track of streamRef.current.getTracks()) {
@@ -98,6 +106,7 @@ export function VoiceAudioSettings() {
       void audioContextRef.current.close().catch(() => {});
       audioContextRef.current = null;
     }
+    gainRef.current = null;
     setTesting(false);
     setLevel(0);
   }
@@ -108,52 +117,89 @@ export function VoiceAudioSettings() {
     };
   }, []);
 
+  // Volume sliders apply live while testing.
+  useEffect(() => {
+    if (gainRef.current) gainRef.current.gain.value = preferences.inputVolume / 100;
+  }, [preferences.inputVolume]);
+  useEffect(() => {
+    if (playbackRef.current) playbackRef.current.volume = preferences.outputVolume / 100;
+  }, [preferences.outputVolume]);
+  useEffect(() => {
+    const el = playbackRef.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (el?.setSinkId && outputSelectable) void el.setSinkId(preferences.outputDeviceId === "default" ? "" : preferences.outputDeviceId).catch(() => {});
+  }, [preferences.outputDeviceId]);
+
   async function startMicTest() {
+    stopMicTest();
     setMicError(null);
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setMicError("Microphone testing is not supported in this browser environment.");
       return;
     }
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     try {
-      const audioConstraint =
-        preferences.inputDeviceId && preferences.inputDeviceId !== "default"
-          ? { deviceId: { ideal: preferences.inputDeviceId } }
-          : true;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false });
+      // Same capture settings as a voice call, so you hear what others will hear.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(preferences.inputDeviceId && preferences.inputDeviceId !== "default"
+            ? { deviceId: { exact: preferences.inputDeviceId } }
+            : {}),
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
       streamRef.current = stream;
       void refreshDevices();
-
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        audioContextRef.current = ctx;
-        const source = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        source.connect(analyser);
-        const buffer = new Uint8Array(analyser.frequencyBinCount);
-        const tick = () => {
-          analyser.getByteFrequencyData(buffer);
-          let sum = 0;
-          for (let i = 0; i < buffer.length; i += 1) {
-            sum += buffer[i] ?? 0;
-          }
-          const avg = sum / buffer.length;
-          const scaled = Math.min(100, Math.round((avg / 140) * 100 * (preferences.inputVolume / 100)));
-          setLevel(scaled);
-          frameRef.current = requestAnimationFrame(tick);
-        };
-        frameRef.current = requestAnimationFrame(tick);
-      } else {
-        setLevel(35);
+      if (!AudioCtx) {
+        // No Web Audio: the device is opened, but there is no meter or playback.
+        setTesting(true);
+        return;
       }
+
+      const ctx = new AudioCtx();
+      audioContextRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const gain = ctx.createGain();
+      gain.gain.value = preferences.inputVolume / 100;
+      gainRef.current = gain;
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      const loopback = ctx.createMediaStreamDestination();
+      source.connect(gain);
+      gain.connect(analyser);
+      gain.connect(loopback);
+
+      // Play back through the chosen output device, like Discord's mic test.
+      const el = new Audio() as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+      el.srcObject = loopback.stream;
+      el.volume = preferences.outputVolume / 100;
+      if (el.setSinkId && outputSelectable && preferences.outputDeviceId !== "default") {
+        await el.setSinkId(preferences.outputDeviceId).catch(() => {});
+      }
+      playbackRef.current = el;
+      await el.play().catch(() => {});
+
+      const buffer = new Float32Array(analyser.fftSize);
+      const tick = () => {
+        analyser.getFloatTimeDomainData(buffer);
+        let sum = 0;
+        for (let i = 0; i < buffer.length; i += 1) sum += (buffer[i] ?? 0) ** 2;
+        const rms = Math.sqrt(sum / buffer.length);
+        // Map roughly -60 dBFS..0 dBFS to 0..100.
+        const db = 20 * Math.log10(Math.max(rms, 1e-6));
+        setLevel(Math.max(0, Math.min(100, Math.round(((db + 60) / 60) * 100))));
+        frameRef.current = requestAnimationFrame(tick);
+      };
+      frameRef.current = requestAnimationFrame(tick);
       setTesting(true);
     } catch (err) {
       stopMicTest();
       if (err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
         setMicError("Microphone permission was denied. Allow microphone access in your browser to test your input.");
-      } else if (err instanceof DOMException && err.name === "NotFoundError") {
-        setMicError("No microphone input device was found.");
+      } else if (err instanceof DOMException && (err.name === "NotFoundError" || err.name === "OverconstrainedError")) {
+        setMicError("The selected microphone was not found. Choose another input device.");
       } else {
         setMicError("Could not access microphone for local testing.");
       }
@@ -188,7 +234,11 @@ export function VoiceAudioSettings() {
               id={`${id}-input-device`}
               className="settings-select"
               value={activeInput}
-              onChange={(event) => updatePreferences({ inputDeviceId: event.target.value })}
+              onChange={(event) => {
+                updatePreferences({ inputDeviceId: event.target.value });
+                // Stop a running test; the next one uses the new device.
+                if (testing) stopMicTest();
+              }}
             >
               {inputs.map((device) => (
                 <option key={device.value} value={device.value}>
@@ -253,7 +303,7 @@ export function VoiceAudioSettings() {
       <section className="settings-group" aria-labelledby={`${id}-mic-test`}>
         <h3 id={`${id}-mic-test`} className="settings-group-title">Mic Test</h3>
         <p className="settings-description">
-          Having mic issues? Start a local test and say something—we’ll show your input level right here without transmitting audio to any server.
+          Having mic issues? Start a test and say something — we’ll play your voice back to you through your output device. Use headphones to avoid echo. Audio stays on this device and is never sent to a server.
         </p>
         <div className="settings-mic-test-row">
           <Button
@@ -266,7 +316,7 @@ export function VoiceAudioSettings() {
             }}
           >
             {testing ? <MicOff size={15} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
-            {testing ? "Stop Testing" : "Let's Check"}
+            {testing ? "Stop Testing" : "Test Microphone"}
           </Button>
           <div
             className="settings-mic-meter"

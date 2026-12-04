@@ -231,7 +231,7 @@ describe("Discord-style Settings modal overlay", () => {
     expect(await within(dialog).findByRole("option", { name: "Studio USB Mic" })).toBeInTheDocument();
     expect(within(dialog).getByText("Audio Processing")).toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Let's Check" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test Microphone" }));
     expect(await within(dialog).findByRole("button", { name: "Stop Testing" })).toBeInTheDocument();
 
     fireEvent.keyDown(dialog, { key: "Escape" });
