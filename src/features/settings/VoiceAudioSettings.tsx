@@ -1,8 +1,71 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Headphones, Mic, MicOff, Volume2 } from "lucide-react";
+import { Headphones, Mic, MicOff, RotateCcw, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { usePreferences } from "@/features/settings/settings-context";
+import { Switch } from "@/components/ui/switch";
+import {
+  defaultPreferences,
+  usePreferences,
+  VOICE_PREFERENCE_KEYS,
+  type AppPreferences,
+  type AudioQuality,
+} from "@/features/settings/settings-context";
 import { supportsAudioOutputSelection } from "livekit-client";
+import { useVoice, useVoiceManager } from "@/features/voice/context";
+import { VideoSettings } from "@/features/settings/VideoSettings";
+import { supportsVoiceIsolation, type VoiceDiagnostics } from "@/features/voice/voice-manager";
+
+const voiceIsolationSupported = typeof window !== "undefined" && supportsVoiceIsolation();
+
+const QUALITY_OPTIONS: { value: AudioQuality; label: string; detail: string }[] = [
+  { value: "low", label: "Data Saver", detail: "Opus ~24 kbps. For weak or metered connections." },
+  { value: "standard", label: "Standard", detail: "Opus ~48 kbps. Clear speech; recommended." },
+  { value: "high", label: "High Quality", detail: "Opus ~96 kbps. For good mics and stable connections." },
+];
+
+/** Live microphone level (dBFS) from the active call's input stage. */
+function useCallInputLevel(active: boolean) {
+  const manager = useVoiceManager();
+  const [db, setDb] = useState<number | null>(null);
+  useEffect(() => {
+    if (!active || !manager) return;
+    const t = window.setInterval(() => setDb(manager.getInputLevel()?.db ?? null), 100);
+    return () => {
+      window.clearInterval(t);
+      setDb(null);
+    };
+  }, [active, manager]);
+  return db;
+}
+
+function useDiagnostics(active: boolean) {
+  const manager = useVoiceManager();
+  const [stats, setStats] = useState<VoiceDiagnostics | null>(null);
+  useEffect(() => {
+    if (!active || !manager) return;
+    let alive = true;
+    const poll = () => void manager.getDiagnostics().then((d) => alive && setStats(d));
+    poll();
+    // WebRTC stats every 2 s: enough for diagnostics without load.
+    const t = window.setInterval(poll, 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, [active, manager]);
+  return active ? stats : null;
+}
+
+function ToggleRow({ label, description, checked, onChange, disabled }: { label: string; description: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2">
+      <div className="min-w-0">
+        <p className="settings-label">{label}</p>
+        <p className="settings-description">{description}</p>
+      </div>
+      <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} aria-label={label} />
+    </div>
+  );
+}
 
 const outputSelectable = typeof window !== "undefined" && supportsAudioOutputSelection();
 
@@ -25,6 +88,12 @@ export function VoiceAudioSettings() {
   const [outputs, setOutputs] = useState<DeviceItem[]>([{ value: "default", label: "Default Output Device" }]);
   const [testing, setTesting] = useState(false);
   const [level, setLevel] = useState(0);
+  const [testDb, setTestDb] = useState<number | null>(null);
+  const voice = useVoice();
+  const inCall = voice.state === "connected";
+  const callDb = useCallInputLevel(inCall && !testing && preferences.inputMode === "voice-activity");
+  const diagnostics = useDiagnostics(inCall);
+  const liveDb = testing ? testDb : callDb;
   const [micError, setMicError] = useState<string | null>(null);
   const [recordingKey, setRecordingKey] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
@@ -107,6 +176,7 @@ export function VoiceAudioSettings() {
       audioContextRef.current = null;
     }
     gainRef.current = null;
+    setTestDb(null);
     setTesting(false);
     setLevel(0);
   }
@@ -144,10 +214,11 @@ export function VoiceAudioSettings() {
           ...(preferences.inputDeviceId && preferences.inputDeviceId !== "default"
             ? { deviceId: { exact: preferences.inputDeviceId } }
             : {}),
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+          echoCancellation: preferences.echoCancellation,
+          noiseSuppression: preferences.noiseSuppression,
+          autoGainControl: preferences.autoGainControl,
+          ...(voiceIsolationSupported ? { voiceIsolation: preferences.voiceIsolation } : {}),
+        } as MediaTrackConstraints,
         video: false,
       });
       streamRef.current = stream;
@@ -189,6 +260,7 @@ export function VoiceAudioSettings() {
         const rms = Math.sqrt(sum / buffer.length);
         // Map roughly -60 dBFS..0 dBFS to 0..100.
         const db = 20 * Math.log10(Math.max(rms, 1e-6));
+        setTestDb(Math.max(-100, Math.round(db)));
         setLevel(Math.max(0, Math.min(100, Math.round(((db + 60) / 60) * 100))));
         frameRef.current = requestAnimationFrame(tick);
       };
@@ -381,6 +453,46 @@ export function VoiceAudioSettings() {
             </div>
           </button>
         </div>
+        {preferences.inputMode === "voice-activity" && (
+          <div className="settings-field mt-3">
+            <ToggleRow
+              label="Automatically determine input sensitivity"
+              description="Learns your background noise level and only transmits when you're louder than it."
+              checked={preferences.vadAuto}
+              onChange={(v) => updatePreferences({ vadAuto: v })}
+            />
+            <div className="settings-slider-header">
+              <label htmlFor={`${id}-vad`} className="settings-label">Input Sensitivity</label>
+              <span className="settings-slider-value">
+                {preferences.vadAuto ? "Automatic" : `${preferences.vadThresholdDb} dBFS`}
+              </span>
+            </div>
+            <div className="relative">
+              <div
+                className="voice-sensitivity-level"
+                aria-hidden="true"
+                style={{ width: `${liveDb === null ? 0 : Math.max(0, Math.min(100, liveDb + 100))}%` }}
+              />
+              <input
+                id={`${id}-vad`}
+                type="range"
+                min={-100}
+                max={0}
+                step={1}
+                disabled={preferences.vadAuto}
+                value={preferences.vadThresholdDb}
+                aria-valuetext={`${preferences.vadThresholdDb} dBFS`}
+                onChange={(event) => updatePreferences({ vadThresholdDb: Number(event.target.value) })}
+                className="settings-range relative"
+              />
+            </div>
+            <p className="settings-description">
+              {liveDb === null
+                ? "Start the Mic Test (or join a call) to see your live level against the threshold."
+                : `Live level: ${liveDb} dBFS. Audio below the threshold is not transmitted.`}
+            </p>
+          </div>
+        )}
         {preferences.inputMode === "push-to-talk" && (
           <div className="settings-field mt-3">
             <span className="settings-label" id={`${id}-ptt-label`}>Push to Talk Keybind</span>
@@ -405,6 +517,20 @@ export function VoiceAudioSettings() {
                 {recordingKey ? "Press a key…" : keyLabel(preferences.pushToTalkKey)}
               </Button>
             </div>
+            <div className="settings-slider-header mt-3">
+              <label htmlFor={`${id}-ptt-delay`} className="settings-label">Push to Talk Release Delay</label>
+              <span className="settings-slider-value">{preferences.pushToTalkReleaseMs} ms</span>
+            </div>
+            <input
+              id={`${id}-ptt-delay`}
+              type="range"
+              min={0}
+              max={1000}
+              step={20}
+              value={preferences.pushToTalkReleaseMs}
+              onChange={(event) => updatePreferences({ pushToTalkReleaseMs: Number(event.target.value) })}
+              className="settings-range"
+            />
             <p id={`${id}-ptt-help`} className="settings-description">
               Works while Core is the focused tab and you aren’t typing in a text field. System-wide push to talk would require a desktop app.
             </p>
@@ -415,11 +541,114 @@ export function VoiceAudioSettings() {
       <hr className="settings-divider" />
 
       <section className="settings-group" aria-labelledby={`${id}-processing`}>
-        <h3 id={`${id}-processing`} className="settings-group-title">Audio Processing</h3>
+        <h3 id={`${id}-processing`} className="settings-group-title">Voice Processing</h3>
         <p className="settings-description">
-          Your browser’s built-in WebRTC processing is always on during voice calls: echo cancellation, noise suppression and automatic gain control. Silence is not transmitted.
+          Processing runs in your browser on this device. Changes apply immediately, including during a call.
         </p>
+        <ToggleRow
+          label="Echo Cancellation"
+          description="Stops other people's voices from your speakers being picked up by your microphone."
+          checked={preferences.echoCancellation}
+          onChange={(v) => updatePreferences({ echoCancellation: v })}
+        />
+        <ToggleRow
+          label="Noise Suppression"
+          description="Your browser's standard noise suppression: reduces fans, hum and steady background noise. It is not Krisp."
+          checked={preferences.noiseSuppression}
+          onChange={(v) => updatePreferences({ noiseSuppression: v })}
+        />
+        <ToggleRow
+          label="Automatic Gain Control"
+          description="Evens out your volume. Turn off for studio microphones or audio interfaces."
+          checked={preferences.autoGainControl}
+          onChange={(v) => updatePreferences({ autoGainControl: v })}
+        />
+        {voiceIsolationSupported ? (
+          <ToggleRow
+            label="Voice Isolation"
+            description="Uses your system's voice isolation where available, for stronger background removal."
+            checked={preferences.voiceIsolation}
+            onChange={(v) => updatePreferences({ voiceIsolation: v })}
+          />
+        ) : (
+          <p className="settings-description py-2">Voice Isolation isn't available in this browser.</p>
+        )}
+      </section>
+
+      <hr className="settings-divider" />
+
+      <section className="settings-group" aria-labelledby={`${id}-quality`}>
+        <h3 id={`${id}-quality`} className="settings-group-title">Audio Quality</h3>
+        <p className="settings-description">
+          Target bitrate for your microphone. Silence is not transmitted, and redundant packets protect against packet loss.
+          A higher bitrate only helps with a good microphone and a stable connection.
+        </p>
+        <div className="settings-choice-grid" role="radiogroup" aria-labelledby={`${id}-quality`}>
+          {QUALITY_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={preferences.audioQuality === o.value}
+              className={`settings-choice-card${preferences.audioQuality === o.value ? " is-selected" : ""}`}
+              onClick={() => updatePreferences({ audioQuality: o.value })}
+            >
+              <div>
+                <strong>{o.label}</strong>
+                <span>{o.detail}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <hr className="settings-divider" />
+
+      <VideoSettings />
+
+      <hr className="settings-divider" />
+
+      <section className="settings-group" aria-labelledby={`${id}-diag`}>
+        <h3 id={`${id}-diag`} className="settings-group-title">Voice Connection</h3>
+        {!inCall ? (
+          <p className="settings-description">Join a voice channel to see live connection statistics.</p>
+        ) : (
+          <dl className="voice-diagnostics">
+            <dt>Status</dt><dd>Connected</dd>
+            <dt>Quality</dt><dd className="capitalize">{voice.quality}</dd>
+            <dt>Round-trip time</dt><dd>{fmt(diagnostics?.rttMs, " ms")}</dd>
+            <dt>Jitter</dt><dd>{fmt(diagnostics?.jitterMs, " ms")}</dd>
+            <dt>Upload packet loss</dt><dd>{fmt(diagnostics?.sendLossPct, "%")}</dd>
+            <dt>Download packet loss</dt><dd>{fmt(diagnostics?.receiveLossPct, "%")}</dd>
+            <dt>Outgoing audio</dt><dd>{fmt(diagnostics?.sendKbps, " kbps")}</dd>
+            <dt>Incoming audio</dt><dd>{fmt(diagnostics?.receiveKbps, " kbps")}</dd>
+            <dt>Codec</dt><dd>{diagnostics?.codec ?? "—"}</dd>
+            <dt>Microphone</dt><dd>{diagnostics?.gateOpen === null || diagnostics === null ? "—" : diagnostics.gateOpen ? "Transmitting" : "Below threshold"}</dd>
+          </dl>
+        )}
+      </section>
+
+      <hr className="settings-divider" />
+
+      <section className="settings-group">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            stopMicTest();
+            const patch: Partial<AppPreferences> = {};
+            for (const key of VOICE_PREFERENCE_KEYS) (patch as Record<string, unknown>)[key] = defaultPreferences[key];
+            updatePreferences(patch);
+          }}
+        >
+          <RotateCcw size={15} aria-hidden="true" /> Reset Voice Settings
+        </Button>
       </section>
     </div>
   );
+}
+
+function fmt(v: number | null | undefined, unit: string) {
+  return v === null || v === undefined ? "—" : `${v}${unit}`;
 }

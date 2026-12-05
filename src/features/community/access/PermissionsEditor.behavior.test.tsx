@@ -51,7 +51,8 @@ it("filters voice resources and exposes the union for categories", async () => {
   setup({ ...initial, resource: { name: "Voice", kind: "voice" } });
   await screen.findByRole("group", { name: "Connect" });
   expect(screen.getByRole("button", { name: "Allow Speak" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Allow Video" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Allow Video" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Allow Use Soundboard" })).toBeDisabled();
   expect(screen.getByRole("group", { name: "Create Invite" })).toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Send Messages" })).not.toBeInTheDocument();
 });

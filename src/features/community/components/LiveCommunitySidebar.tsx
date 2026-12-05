@@ -167,6 +167,10 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
     () => visibleChannels.filter((ch) => !ch.category_id && ch.kind !== "voice"),
     [visibleChannels],
   );
+  const allVoiceChannels = useMemo(
+    () => visibleChannels.filter((ch) => ch.kind === "voice").map((ch) => ({ id: ch.id, name: ch.name })),
+    [visibleChannels],
+  );
   const uncategorizedVoiceChannels = useMemo(
     () => visibleChannels.filter((ch) => !ch.category_id && ch.kind === "voice"),
     [visibleChannels],
@@ -575,6 +579,7 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                                   communityId={community.id}
                                   communityName={community.name}
                                   onNavigate={onNavigate}
+                                  voiceChannels={allVoiceChannels}
                                 />
                               );
                             }
@@ -642,6 +647,7 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
                         communityId={community.id}
                         communityName={community.name}
                         onNavigate={onNavigate}
+                        voiceChannels={allVoiceChannels}
                       />
                     ))}
                   </nav>

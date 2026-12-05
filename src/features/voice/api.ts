@@ -5,6 +5,7 @@ import type {
   CommunityVoiceStates,
   VoiceChannelSnapshot,
   VoiceJoinGrant,
+  VoiceMoveRequest,
   VoiceParticipantSnapshot,
 } from "./types";
 
@@ -29,6 +30,7 @@ export function parseJoinGrant(raw: unknown): VoiceJoinGrant {
     community_id: community,
     channel_id: channel,
     can_speak: bool(raw.can_speak),
+    can_video: bool(raw.can_video),
     server_mute: bool(raw.server_mute),
     server_deaf: bool(raw.server_deaf),
   };
@@ -47,6 +49,8 @@ export function parseParticipant(raw: unknown): VoiceParticipantSnapshot | null 
     server_mute: bool(raw.server_mute),
     server_deaf: bool(raw.server_deaf),
     mic_muted: bool(raw.mic_muted),
+    camera: bool(raw.camera),
+    streaming: bool(raw.streaming),
   };
 }
 
@@ -68,6 +72,12 @@ export function parseVoiceStates(raw: unknown): CommunityVoiceStates {
     available: bool(raw.available),
     can_mute_members: bool(raw.can_mute_members),
     can_deafen_members: bool(raw.can_deafen_members),
+    can_move_members: bool(raw.can_move_members),
+    user_limits: Object.fromEntries(
+      Object.entries(isObject(raw.user_limits) ? raw.user_limits : {}).filter(
+        (e): e is [string, number] => typeof e[1] === "number" && Number.isInteger(e[1]) && e[1] > 0 && e[1] < 100,
+      ),
+    ),
     channels: (Array.isArray(raw.channels) ? raw.channels : [])
       .map(parseChannelSnapshot)
       .filter((c): c is VoiceChannelSnapshot => c !== null),
@@ -97,13 +107,22 @@ export const voiceApi = {
     api: ApiClient,
     communityId: string,
     userId: string,
-    change: { server_mute?: boolean; server_deaf?: boolean },
+    change: { server_mute?: boolean; server_deaf?: boolean; disconnect?: boolean; move_to?: string },
   ) =>
     api.patch<unknown>(
       `/communities/${encodeURIComponent(communityId)}/voice-members/${encodeURIComponent(userId)}`,
       change,
     ),
+  setUserLimit: (api: ApiClient, channelId: string, userLimit: number) =>
+    api.put<unknown>(`/voice/channels/${encodeURIComponent(channelId)}/settings`, { user_limit: userLimit }),
 };
+
+export function parseMoveRequest(raw: unknown): VoiceMoveRequest | null {
+  if (!isObject(raw)) return null;
+  const community = str(raw.community_id), from = str(raw.from_channel_id), to = str(raw.channel_id);
+  if (!community || !from || !to) return null;
+  return { community_id: community, from_channel_id: from, channel_id: to, channel_name: str(raw.channel_name) ?? "" };
+}
 
 export function useVoiceStates(communityId: string | undefined) {
   const { api, ready } = useAppData();

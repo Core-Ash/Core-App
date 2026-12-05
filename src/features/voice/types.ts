@@ -17,6 +17,8 @@ export interface VoiceJoinGrant {
   community_id: string;
   channel_id: string;
   can_speak: boolean;
+  /** Camera and screen sharing (Video permission). */
+  can_video: boolean;
   server_mute: boolean;
   server_deaf: boolean;
 }
@@ -31,6 +33,8 @@ export interface VoiceParticipantSnapshot {
   server_mute: boolean;
   server_deaf: boolean;
   mic_muted: boolean;
+  camera: boolean;
+  streaming: boolean;
 }
 
 export interface VoiceChannelSnapshot {
@@ -42,8 +46,22 @@ export interface CommunityVoiceStates {
   available: boolean;
   can_mute_members: boolean;
   can_deafen_members: boolean;
+  /** Disconnect / move members (Move Members permission). */
+  can_move_members: boolean;
+  /** channel id -> user limit; channels without a limit are absent. */
+  user_limits: Record<string, number>;
   channels: VoiceChannelSnapshot[];
 }
+
+/** Sent by Core when a moderator moves this user to another voice channel. */
+export interface VoiceMoveRequest {
+  community_id: string;
+  from_channel_id: string;
+  channel_id: string;
+  channel_name: string;
+}
+
+export const VOICE_MOVE_EVENT = "core:voice-move-requested";
 
 /** Live view of a participant in the room this client is connected to. */
 export interface LiveParticipant {
@@ -56,6 +74,21 @@ export interface LiveParticipant {
   serverMute: boolean;
   serverDeaf: boolean;
   quality: VoiceQuality;
+  camera: boolean;
+  streaming: boolean;
+}
+
+export type VideoSource = "camera" | "screen";
+
+/** A camera or screen share in the current room. Rendering attaches it on demand. */
+export interface VideoTile {
+  key: string;
+  userId: string;
+  name: string;
+  source: VideoSource;
+  isLocal: boolean;
+  /** A track is available to attach (subscribed or local). */
+  ready: boolean;
 }
 
 export interface VoiceTarget {
@@ -72,6 +105,10 @@ export interface VoiceSnapshot {
   selfMute: boolean;
   selfDeaf: boolean;
   canSpeak: boolean;
+  canVideo: boolean;
+  cameraOn: boolean;
+  screenSharing: boolean;
+  videos: VideoTile[];
   serverMute: boolean;
   serverDeaf: boolean;
   /** Push-to-talk key currently held. */
@@ -91,6 +128,10 @@ export const initialVoiceSnapshot: VoiceSnapshot = {
   selfMute: false,
   selfDeaf: false,
   canSpeak: false,
+  canVideo: false,
+  cameraOn: false,
+  screenSharing: false,
+  videos: [],
   serverMute: false,
   serverDeaf: false,
   pttActive: false,

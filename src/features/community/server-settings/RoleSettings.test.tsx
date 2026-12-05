@@ -15,7 +15,8 @@ describe("default permissions",()=>{
   const search=screen.getByRole("textbox",{name:"Search permissions"});
   fireEvent.change(search,{target:{value:"Voice Channel Permissions"}});
   expect(screen.getByRole("switch",{name:"Connect"})).toBeEnabled();
-  expect(screen.getByRole("switch",{name:"Video"})).toBeDisabled();
+  expect(screen.getByRole("switch",{name:"Video"})).toBeEnabled();
+  expect(screen.getByRole("switch",{name:"Use Soundboard"})).toBeDisabled();
   expect(screen.queryByRole("switch",{name:"Send Messages"})).not.toBeInTheDocument();
   fireEvent.change(search,{target:{value:"no such permission"}});
   expect(screen.getByRole("status")).toHaveTextContent("No permissions match");

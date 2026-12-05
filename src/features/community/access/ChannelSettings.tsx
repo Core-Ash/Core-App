@@ -14,6 +14,9 @@ import { useChannelAccess } from "@/features/community/api/hooks";
 import { useCategories, useUpdateChannel } from "@/features/community/categories/api";
 import { channelPermissions } from "@/features/community/permissions/registry";
 import type { AccessSource, Channel, Community } from "@/lib/api/types";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useAppData } from "@/app/app-data-context";
+import { useVoiceStates, voiceApi, voiceQueryKey } from "@/features/voice/api";
 
 function sourceLabel(source: AccessSource): string {
   switch (source.kind) {
@@ -181,6 +184,7 @@ function ChannelOverviewForm({ community, channel }: { community: Community; cha
           Organize where this channel lives in the sidebar.
         </p>
       </div>
+      {channel.kind === "voice" && <VoiceUserLimitField communityId={community.id} channelId={channel.id} />}
       {updateChannel.isError && (
         <p className="text-sm text-destructive">Failed to save channel changes.</p>
       )}
@@ -314,6 +318,45 @@ export function ChannelAccess({ communityId, channelId }: { communityId: string;
           <p className="text-xs text-muted-foreground">Access refreshes every 30 seconds while open. Owner and Administrator access bypass ordinary channel overrides.</p>
         </>
       )}
+    </div>
+  );
+}
+
+/** Voice channel user limit (0 = no limit); saved immediately through Core. */
+function VoiceUserLimitField({ communityId, channelId }: { communityId: string; channelId: string }) {
+  const { api } = useAppData();
+  const queries = useQueryClient();
+  const current = useVoiceStates(communityId).data?.user_limits[channelId] ?? 0;
+  const [value, setValue] = useState<number | null>(null);
+  const shown = value ?? current;
+  const save = useMutation({
+    mutationFn: (limit: number) => voiceApi.setUserLimit(api, channelId, limit),
+    onSuccess: () => {
+      setValue(null);
+      void queries.invalidateQueries({ queryKey: voiceQueryKey(communityId) });
+    },
+  });
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <label htmlFor="voice-user-limit" className="mb-1 block text-sm font-medium">User Limit</label>
+        <span className="text-sm text-muted-foreground">{shown === 0 ? "∞ No limit" : `${shown} users`}</span>
+      </div>
+      <input
+        id="voice-user-limit"
+        type="range"
+        min={0}
+        max={99}
+        value={shown}
+        className="settings-range w-full"
+        onChange={(e) => setValue(Number(e.target.value))}
+        onPointerUp={() => value !== null && save.mutate(value)}
+        onKeyUp={() => value !== null && save.mutate(value)}
+      />
+      <p className="mt-1 text-xs text-muted-foreground">
+        Limits how many people can be in this channel at once. Members with Move Members can still join.
+      </p>
+      {save.isError && <p role="alert" className="text-sm text-destructive">Couldn't save the user limit.</p>}
     </div>
   );
 }

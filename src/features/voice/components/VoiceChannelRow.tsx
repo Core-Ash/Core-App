@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { HeadphoneOff, MicOff, Volume2 } from "lucide-react";
+import { HeadphoneOff, MicOff, Video, Volume2, VolumeX } from "lucide-react";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { useAppData } from "@/app/app-data-context";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,8 @@ interface RowParticipant {
   serverMute: boolean;
   serverDeaf: boolean;
   isLocal: boolean;
+  camera: boolean;
+  streaming: boolean;
 }
 
 /** Live LiveKit state for our own room, otherwise the backend's reconciled snapshot. */
@@ -43,6 +45,8 @@ function useRowParticipants(communityId: string, channelId: string): RowParticip
         serverMute: p.serverMute,
         serverDeaf: p.serverDeaf,
         isLocal: p.isLocal,
+        camera: p.camera,
+        streaming: p.streaming,
       };
     });
   }
@@ -56,6 +60,8 @@ function useRowParticipants(communityId: string, channelId: string): RowParticip
     serverMute: s.server_mute,
     serverDeaf: s.server_deaf,
     isLocal: false,
+    camera: s.camera,
+    streaming: s.streaming,
   }));
 }
 
@@ -65,13 +71,17 @@ export function VoiceChannelRow({
   communityName,
   onNavigate,
   onContextMenu,
+  voiceChannels = [],
 }: {
   channel: Channel;
   communityId: string;
   communityName: string;
   onNavigate?: () => void;
   onContextMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** Destinations for Move Member. */
+  voiceChannels?: { id: string; name: string }[];
 }) {
+  const limit = useVoiceStates(communityId).data?.user_limits[channel.id] ?? 0;
   const manager = useVoiceManager();
   const voice = useVoice();
   const participants = useRowParticipants(communityId, channel.id);
@@ -95,7 +105,14 @@ export function VoiceChannelRow({
       >
         <Volume2 size={18} aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
-        {participants.length > 0 && (
+        {limit > 0 ? (
+          <span
+            className={cn("voice-limit-badge ml-auto shrink-0", participants.length >= limit && "is-full")}
+            aria-label={`${participants.length} of ${limit} connected`}
+          >
+            {String(participants.length).padStart(2, "0")}/{String(limit).padStart(2, "0")}
+          </span>
+        ) : participants.length > 0 && (
           <span className="ml-auto shrink-0 text-[11px] text-muted-foreground" aria-label={`${participants.length} connected`}>
             {participants.length}
           </span>
@@ -122,6 +139,11 @@ export function VoiceChannelRow({
                   <UserAvatar user={{ name: p.name, email: "", image: p.avatarUrl }} className="h-6 w-6" />
                 </span>
                 <span className={cn("min-w-0 flex-1 truncate text-left", p.speaking && "text-foreground")}>{p.name}</span>
+                {p.streaming && <span className="voice-live-badge" aria-label="Streaming">LIVE</span>}
+                {p.camera && <Video size={14} aria-label="Camera on" className="shrink-0 text-muted-foreground" />}
+                {!p.isLocal && manager?.isLocallyMuted(p.userId) && (
+                  <VolumeX size={14} aria-label="Muted for you" className="shrink-0 text-muted-foreground" />
+                )}
                 {(p.serverMute || p.muted) && (
                   <MicOff size={14} aria-hidden="true" className={cn("shrink-0", p.serverMute ? "text-primary" : "text-muted-foreground")} />
                 )}
@@ -137,6 +159,8 @@ export function VoiceChannelRow({
         <ParticipantMenu
           participant={participants.find((p) => p.userId === menu.p.userId) ?? menu.p}
           communityId={communityId}
+          channelId={channel.id}
+          voiceChannels={voiceChannels}
           position={menu}
           returnFocus={menu.trigger}
           onDismiss={() => setMenu(null)}
@@ -151,12 +175,16 @@ const item = "core-context-menu-item";
 function ParticipantMenu({
   participant,
   communityId,
+  channelId,
+  voiceChannels,
   position,
   returnFocus,
   onDismiss,
 }: {
   participant: RowParticipant;
   communityId: string;
+  channelId: string;
+  voiceChannels: { id: string; name: string }[];
   position: { x: number; y: number };
   returnFocus: HTMLElement;
   onDismiss: () => void;
@@ -166,13 +194,16 @@ function ParticipantMenu({
   const queries = useQueryClient();
   const states = useVoiceStates(communityId);
   const [volume, setVolume] = useState(() => manager?.getUserVolume(participant.userId) ?? 100);
+  const [localMuted, setLocalMuted] = useState(() => manager?.isLocallyMuted(participant.userId) ?? false);
   const moderate = useMutation({
-    mutationFn: (change: { server_mute?: boolean; server_deaf?: boolean }) =>
+    mutationFn: (change: { server_mute?: boolean; server_deaf?: boolean; disconnect?: boolean; move_to?: string }) =>
       voiceApi.moderate(api, communityId, participant.userId, change),
     onSettled: () => void queries.invalidateQueries({ queryKey: voiceQueryKey(communityId) }),
   });
   const canMute = Boolean(states.data?.can_mute_members);
   const canDeafen = Boolean(states.data?.can_deafen_members);
+  const canMove = Boolean(states.data?.can_move_members) && !participant.isLocal;
+  const destinations = voiceChannels.filter((c) => c.id !== channelId);
 
   return (
     <Menu.Root open onOpenChange={(open) => { if (!open) onDismiss(); }} modal={false}>
@@ -208,6 +239,33 @@ function ParticipantMenu({
               />
             </div>
           )}
+          {!participant.isLocal && manager && (
+            <>
+              <Menu.CheckboxItem
+                className={item}
+                checked={localMuted}
+                onSelect={(e) => {
+                  e.preventDefault();
+                  manager.setLocalMute(participant.userId, !localMuted);
+                  setLocalMuted(!localMuted);
+                }}
+              >
+                Mute Locally
+              </Menu.CheckboxItem>
+              {volume !== 100 && (
+                <Menu.Item
+                  className={item}
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    manager.setUserVolume(participant.userId, 100);
+                    setVolume(100);
+                  }}
+                >
+                  Reset Volume
+                </Menu.Item>
+              )}
+            </>
+          )}
           {(canMute || canDeafen) && <Menu.Separator className="core-context-menu-separator" />}
           {canMute && (
             <Menu.CheckboxItem
@@ -228,6 +286,37 @@ function ParticipantMenu({
             >
               Server Deafen
             </Menu.CheckboxItem>
+          )}
+          {canMove && (
+            <>
+              <Menu.Separator className="core-context-menu-separator" />
+              {destinations.length > 0 && (
+                <Menu.Sub>
+                  <Menu.SubTrigger className={item}>Move To</Menu.SubTrigger>
+                  <Menu.Portal>
+                    <Menu.SubContent className="core-context-menu" collisionPadding={8}>
+                      {destinations.map((d) => (
+                        <Menu.Item
+                          key={d.id}
+                          className={item}
+                          disabled={moderate.isPending}
+                          onSelect={() => moderate.mutate({ move_to: d.id })}
+                        >
+                          <Volume2 size={14} aria-hidden="true" /> {d.name}
+                        </Menu.Item>
+                      ))}
+                    </Menu.SubContent>
+                  </Menu.Portal>
+                </Menu.Sub>
+              )}
+              <Menu.Item
+                className={cn(item, "text-destructive")}
+                disabled={moderate.isPending}
+                onSelect={() => moderate.mutate({ disconnect: true })}
+              >
+                Disconnect
+              </Menu.Item>
+            </>
           )}
           {moderate.isError && (
             <p role="alert" className="px-2 py-1 text-xs text-destructive">You can't change this member's voice state.</p>

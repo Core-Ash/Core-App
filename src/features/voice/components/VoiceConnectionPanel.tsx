@@ -1,8 +1,10 @@
-import { PhoneOff, Signal, SignalLow, SignalMedium, Volume2, X } from "lucide-react";
+import { useState } from "react";
+import { LayoutGrid, PhoneOff, Signal, SignalLow, SignalMedium, Volume2, X } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useVoice, useVoiceManager } from "../context";
 import type { VoiceConnectionState, VoiceQuality } from "../types";
+import { VideoButtons, VoiceCallView } from "./VoiceCallView";
 
 const STATE_LABEL: Record<VoiceConnectionState, string> = {
   disconnected: "Voice Disconnected",
@@ -32,6 +34,7 @@ function QualityIcon({ quality, state }: { quality: VoiceQuality; state: VoiceCo
 export function VoiceConnectionPanel() {
   const manager = useVoiceManager();
   const voice = useVoice();
+  const [callOpen, setCallOpen] = useState(false);
   if (!manager) return null;
   const message = voice.error ?? voice.notice;
   if (voice.state === "disconnected" && !message) return null;
@@ -69,6 +72,18 @@ export function VoiceConnectionPanel() {
           </Tooltip>
         </div>
       )}
+      {live && voice.target && (
+        <div className="voice-panel-actions">
+          <VideoButtons />
+          <Tooltip content="Open Call View">
+            <button type="button" className="icon-button" aria-label="Open call view" onClick={() => setCallOpen(true)}>
+              <LayoutGrid size={20} aria-hidden="true" />
+              {voice.videos.some((v) => !v.isLocal) && <span className="voice-video-dot" aria-label="Video available" />}
+            </button>
+          </Tooltip>
+        </div>
+      )}
+      <VoiceCallView open={callOpen} onOpenChange={setCallOpen} />
       {voice.playbackBlocked && live && (
         <button type="button" className="voice-panel-prompt" onClick={() => void manager.startAudio()}>
           <Volume2 size={14} aria-hidden="true" /> Click to enable voice audio

@@ -19,8 +19,8 @@ import {
 import { NotificationCoordinator } from "@/features/notifications/coordinator";
 import { presentNotification } from "@/features/notifications/desktop";
 import { registerAudioUnlock } from "@/features/notifications/sound";
-import { applyChannelSnapshot, parseChannelSnapshot, voiceQueryKey } from "@/features/voice/api";
-import type { CommunityVoiceStates } from "@/features/voice/types";
+import { applyChannelSnapshot, parseChannelSnapshot, parseMoveRequest, voiceQueryKey } from "@/features/voice/api";
+import { VOICE_MOVE_EVENT, type CommunityVoiceStates } from "@/features/voice/types";
 import {
   DEFAULT_GLOBAL_NOTIFICATION_PREFERENCES,
   type GlobalNotificationPreferences,
@@ -82,6 +82,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           if (snapshot && typeof data?.community_id === "string") {
             queries.setQueryData<CommunityVoiceStates>(voiceQueryKey(data.community_id), (old) => applyChannelSnapshot(old, snapshot));
           }
+          return;
+        }
+        if (event.type === "voice.move_requested") {
+          // Handed to the voice layer, which only acts if this tab is in that call.
+          const move = parseMoveRequest(event.data);
+          if (move) window.dispatchEvent(new CustomEvent(VOICE_MOVE_EVENT, { detail: move }));
           return;
         }
         if (event.type === "permissions.changed") {
