@@ -299,7 +299,6 @@ export function LiveCommunitySidebar({ onNavigate }: { onNavigate?: () => void }
           setSidebarMenuPos({ x: e.clientX, y: e.clientY });
         }}
       >
-        {community?.banner_url && <div className="relative h-28 w-full overflow-hidden"><img src={community.banner_url} alt="" className="size-full object-cover" /><div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black/50 to-transparent" /></div>}
         {community && (
           <nav className="community-navigation" aria-label="Server events">
             <Link

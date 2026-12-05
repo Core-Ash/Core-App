@@ -58,7 +58,7 @@ export function ServerDropdown({ community, canCreateChannel, onNavigate }: {
         if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); initialFocus.current = event.key === "ArrowUp" ? "last" : "first"; setOpen(true); }
         if (event.key === "Escape") close();
       }}>
-      <span className="community-banner-art" aria-hidden="true" /><strong>{community?.name ?? "Core"}</strong><ChevronDown size={18} aria-hidden="true" />
+      <span className="community-banner-art" aria-hidden="true" style={community?.banner_url ? { backgroundImage: `linear-gradient(0deg, #131114 0, #13111444 48%, transparent 80%), url("${community.banner_url.replace(/["\\]/g, "")}")` } : undefined} /><strong>{community?.name ?? "Core"}</strong><ChevronDown size={18} aria-hidden="true" />
     </button>
     <div id={id} ref={menu} className="community-picker-menu" role="menu" aria-label="Server actions" hidden={!open}
       onKeyDown={(event) => {
